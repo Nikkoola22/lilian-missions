@@ -258,9 +258,17 @@ function drawStationArchitecture(ctx: CanvasRenderingContext2D, engine: BioRailE
   ctx.fill();
   ctx.restore();
 
-  // Warm wooden Paris-Austerlitz station benches along concourse
+  // Warm wooden Paris-Austerlitz station benches + potted concourse trees + glowing Belle Époque lamps
   drawBench(ctx, 297, 430);
   drawBench(ctx, 549, 430);
+  drawConcourseTree(ctx, 46, 232, engine.clockTime, 0);
+  drawConcourseTree(ctx, 46, 514, engine.clockTime, 1.8);
+  drawConcourseTree(ctx, 738, 212, engine.clockTime, 3.1);
+  drawConcourseTree(ctx, 738, 526, engine.clockTime, 4.4);
+  drawStationLamp(ctx, 297, 206, engine.clockTime);
+  drawStationLamp(ctx, 549, 206, engine.clockTime);
+  drawStationLamp(ctx, 297, 528, engine.clockTime);
+  drawStationLamp(ctx, 549, 528, engine.clockTime);
 
   // Floor signage watermark neatly positioned in quiet concourse corridor
   ctx.save();
@@ -357,12 +365,16 @@ function drawStationArchitecture(ctx: CanvasRenderingContext2D, engine: BioRailE
 
 function drawBench(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
   roundRect(ctx, x - 9, y - 24, 22, 52, 4);
   ctx.fill();
-  ctx.fillStyle = '#92400e';
+  ctx.fillStyle = '#78350f';
   roundRect(ctx, x - 11, y - 26, 18, 48, 4);
   ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, x - 11, y - 26, 18, 48, 4);
+  ctx.stroke();
   ctx.fillStyle = '#b45309';
   ctx.fillRect(x - 9, y - 22, 5, 40);
   ctx.fillRect(x - 2, y - 22, 5, 40);
@@ -370,6 +382,65 @@ function drawBench(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fillStyle = '#1e293b';
   ctx.fillRect(x - 11, y - 26, 18, 4);
   ctx.fillRect(x - 11, y + 18, 18, 4);
+  ctx.restore();
+}
+
+function drawConcourseTree(ctx: CanvasRenderingContext2D, x: number, y: number, clock: number, seed: number) {
+  const sway = Math.sin(clock * 1.9 + seed) * 1.3;
+  ctx.save();
+  // Cast shadow
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+  ctx.beginPath();
+  ctx.ellipse(x + 3, y + 7, 17, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Terracotta / slate planter pot
+  ctx.fillStyle = '#9a3412';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(x, y + 2, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Layered lush tree crown
+  ctx.fillStyle = '#14532d';
+  ctx.beginPath();
+  ctx.arc(x + sway, y - 2, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#16a34a';
+  ctx.beginPath();
+  ctx.arc(x - 2 + sway, y - 4, 10.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#4ade80';
+  ctx.beginPath();
+  ctx.arc(x - 4 + sway, y - 6, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawStationLamp(ctx: CanvasRenderingContext2D, x: number, y: number, clock: number) {
+  const glow = 0.22 + Math.sin(clock * 2.5 + x) * 0.04;
+  ctx.save();
+  // Warm golden pool of light on stone floor
+  const grad = ctx.createRadialGradient(x, y, 2, x, y, 32);
+  grad.addColorStop(0, `rgba(253, 224, 71, ${glow})`);
+  grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, 32, 0, Math.PI * 2);
+  ctx.fill();
+  // Cast-iron lamp base & glowing glass globe
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fef08a';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(x, y - 1, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1241,17 +1312,21 @@ function drawLilian(ctx: CanvasRenderingContext2D, engine: BioRailEngine) {
   roundRect(ctx, 11, -6 + armSwing * 0.5, 5, 13, 2.5);
   ctx.fill();
 
-  // High-vis SNCF Eco safety vest with reflective bands & collar
+  // High-vis SNCF Eco safety vest with reflective bands, collar & crisp ink outline
   const vestGrad = ctx.createLinearGradient(0, -9, 0, 12);
   vestGrad.addColorStop(0, '#34d399');
   vestGrad.addColorStop(1, '#059669');
   ctx.fillStyle = vestGrad;
   roundRect(ctx, -12.5, -8.5, 25, 20, 7);
   ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, -12.5, -8.5, 25, 20, 7);
+  ctx.stroke();
   // Reflective silver stripes
   ctx.fillStyle = '#ecfdf5';
-  ctx.fillRect(-11.5, -1, 23, 3);
-  ctx.fillRect(-11.5, 5.5, 23, 3);
+  ctx.fillRect(-11, -1, 22, 3);
+  ctx.fillRect(-11, 5.5, 22, 3);
   // Center zip line
   ctx.fillStyle = '#064e3b';
   ctx.fillRect(-0.8, -8, 1.6, 19);
@@ -1263,11 +1338,14 @@ function drawLilian(ctx: CanvasRenderingContext2D, engine: BioRailEngine) {
   ctx.fillStyle = '#38bdf8';
   ctx.fillRect(11.5, -2.5 + armSwing * 0.4, 6, 9);
 
-  // Head (Lilian, 25 ans)
+  // Head (Lilian, 25 ans) with crisp ink contour
   ctx.fillStyle = '#fcd9b6';
   ctx.beginPath();
   ctx.arc(0, -16, 10, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
 
   // Styled brown hair with subtle warm highlight
   ctx.fillStyle = '#3b2314';

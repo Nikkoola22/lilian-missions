@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   ClipboardList,
   Clock,
@@ -22,6 +23,7 @@ interface GameHudProps {
   onToggleMute: () => void;
   onOpenCarnet: () => void;
   onToggleOverview: () => void;
+  onExitHome: () => void;
 }
 
 function formatClock(seconds: number): string {
@@ -38,6 +40,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onToggleMute,
   onOpenCarnet,
   onToggleOverview,
+  onExitHome,
 }) => {
   const { stats, tickets, maxTickets, carryingBonDeCommande } = hud;
   const valoPct = Math.min(100, Math.max(0, stats.valorisationRate));
@@ -46,25 +49,36 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   return (
     <header className="hud-bar" aria-label="Tableau de bord SME Paris-Austerlitz">
-      {/* Row 1 / Left on Desktop: Act + Clock + Score (mobile) + Utility Buttons (mobile) */}
+      {/* Row 1 / Left on Desktop: Back + Act + Clock + Score (mobile) + Utility Buttons (mobile) */}
       <div className="hud-top-row">
-        <div className="hud-brand-pill">
-          <span className={`hud-act-tag act-${stats.act}`}>
-            {hud.mode === 'mission' ? `ACTE ${stats.act}` : 'ARCADE'}
-          </span>
-          <span
-            className="tabular"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              fontSize: 13.5,
-              fontWeight: 800,
-            }}
+        <div className="hud-left-cluster">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onExitHome}
+            title="Retour aux 4 jeux"
+            aria-label="Retour à l'accueil"
           >
-            <Clock size={13} color="#94a3b8" />
-            {formatClock(stats.timeRemaining)}
-          </span>
+            <ArrowLeft size={16} />
+          </button>
+          <div className="hud-brand-pill">
+            <span className={`hud-act-tag act-${stats.act}`}>
+              {hud.mode === 'mission' ? `ACTE ${stats.act}` : 'ARCADE'}
+            </span>
+            <span
+              className="tabular"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 13.5,
+                fontWeight: 800,
+              }}
+            >
+              <Clock size={13} color="#94a3b8" />
+              {formatClock(stats.timeRemaining)}
+            </span>
+          </div>
         </div>
 
         {/* Mobile compact SME badge + score + actions */}

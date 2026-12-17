@@ -250,17 +250,48 @@ function renderHomeIllustration(
   drawCloud(ctx, ((t * 7 + w * 0.72) % (w + 220)) - 110, horizonY * 0.36, 62, 0.26);
   drawCloud(ctx, ((t * 12 + w * 0.35) % (w + 180)) - 90, horizonY * 0.18, 38, 0.18);
 
-  // === 3. DISTANT PARISIAN GREEN TREELINE ===
-  ctx.fillStyle = 'rgba(24, 62, 74, 0.32)';
+  // === 3. DISTANT PARISIAN HAUSSMANN SKYLINE & PARK TREELINE ===
+  ctx.fillStyle = 'rgba(20, 48, 66, 0.34)';
+  const bldgHeights = [38, 54, 44, 62, 48, 36, 56, 46, 58, 42, 50, 40];
+  const bw = w / bldgHeights.length;
+  bldgHeights.forEach((bh, i) => {
+    const bx = i * bw;
+    const scaledH = isCompactLandscape ? bh * 0.72 : bh;
+    ctx.fillRect(bx - 1, horizonY - scaledH, bw + 2, scaledH);
+    // Mansard roofline bevel
+    ctx.fillRect(bx + 4, horizonY - scaledH - 6, bw - 8, 6);
+  });
+
+  // Soft misty foliage ridge in front of skyline
+  ctx.fillStyle = 'rgba(22, 68, 66, 0.38)';
   ctx.beginPath();
   ctx.moveTo(0, horizonY);
   for (let x = 0; x <= w + 40; x += 36) {
-    const hill = Math.sin(x * 0.013 + 1.2) * 12 + Math.cos(x * 0.028) * 7;
-    ctx.lineTo(x, horizonY - (isCompactLandscape ? 32 : 46) - hill);
+    const hill = Math.sin(x * 0.013 + 1.2) * 11 + Math.cos(x * 0.028) * 6;
+    ctx.lineTo(x, horizonY - (isCompactLandscape ? 26 : 38) - hill);
   }
   ctx.lineTo(w, horizonY);
   ctx.closePath();
   ctx.fill();
+
+  // Golden sunbeams radiating gently behind the station arch
+  ctx.save();
+  ctx.translate(sunX, sunY);
+  for (let r = 0; r < 5; r++) {
+    ctx.rotate(0.28 + Math.sin(t * 0.15) * 0.02);
+    const rayGrad = ctx.createLinearGradient(0, 0, 0, h * 0.55);
+    rayGrad.addColorStop(0, 'rgba(255, 251, 220, 0.11)');
+    rayGrad.addColorStop(1, 'rgba(255, 251, 220, 0)');
+    ctx.fillStyle = rayGrad;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(14, 0);
+    ctx.lineTo(52, h * 0.55);
+    ctx.lineTo(-52, h * 0.55);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 
   // === 4. GRANDE HALLE PARIS-AUSTERLITZ (BELLE ÉPOQUE ARCH) ===
   const stW = Math.min(w * 0.56, 520);
@@ -486,6 +517,29 @@ function renderHomeIllustration(
   // Foreground flower bushes
   drawFlowerBush(ctx, w * 0.11, platY + 34, isCompactLandscape ? 19 : 26, t, 0.5);
   drawFlowerBush(ctx, w * 0.89, platY + 35, isCompactLandscape ? 20 : 28, t, 2.1);
+
+  // Glowing vintage Parisian station lampposts along the platform edge
+  for (const lx of [w * 0.31, w * 0.69]) {
+    const lampH = isCompactLandscape ? 38 : 54;
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(lx, platY + 6);
+    ctx.lineTo(lx, platY + 6 - lampH);
+    ctx.stroke();
+    // Warm amber halo
+    const lg = ctx.createRadialGradient(lx, platY + 6 - lampH, 2, lx, platY + 6 - lampH, 22);
+    lg.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
+    lg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(lx, platY + 6 - lampH, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef9c3';
+    ctx.beginPath();
+    ctx.arc(lx, platY + 6 - lampH, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // === 9. LILIAN ON THE PLATFORM (100% visible above bottom dock!) ===
   drawHeroLilian(ctx, cx, platY + (isCompactLandscape ? 12 : 28), t, isCompactLandscape ? 0.82 : 1.05);

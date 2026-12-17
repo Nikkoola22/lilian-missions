@@ -37,20 +37,19 @@ export const App: React.FC = () => {
       const canvas = canvasRef.current;
       if (!stage || !canvas) return;
       const rect = stage.getBoundingClientRect();
-      const cssW = Math.max(1, Math.floor(rect.width));
-      const cssH = Math.max(1, Math.floor(rect.height));
+      if (rect.width < 2 || rect.height < 2) return;
+      const cssW = Math.floor(rect.width);
+      const cssH = Math.floor(rect.height);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.round(cssW * dpr);
+      const targetH = Math.round(cssH * dpr);
 
-      canvas.width = Math.round(cssW * dpr);
-      canvas.height = Math.round(cssH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
       engine.setViewportSize(cssW, cssH);
     };
-
-    syncCanvasSize();
-    const resizeObserver = new ResizeObserver(syncCanvasSize);
-    if (stageRef.current) {
-      resizeObserver.observe(stageRef.current);
-    }
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -59,6 +58,8 @@ export const App: React.FC = () => {
       const dt = (now - lastTime) / 1000;
       lastTime = now;
 
+      // Always keep canvas physical size & camera viewport in sync even after returning from mini-games!
+      syncCanvasSize();
       engine.update(dt);
 
       const canvas = canvasRef.current;
@@ -110,7 +111,6 @@ export const App: React.FC = () => {
     window.addEventListener('blur', onBlur);
 
     return () => {
-      resizeObserver.disconnect();
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
@@ -190,6 +190,10 @@ export const App: React.FC = () => {
           onToggleMute={() => engineRef.current?.toggleMute()}
           onOpenCarnet={handleOpenCarnet}
           onToggleOverview={() => engineRef.current?.toggleOverviewMode()}
+          onExitHome={() => {
+            setPaused(false);
+            engineRef.current?.returnToTitle();
+          }}
         />
       )}
 

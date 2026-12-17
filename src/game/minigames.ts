@@ -110,20 +110,42 @@ function drawMiniLilian(
 
   ctx.translate(0, bob);
 
-  // Vest
-  ctx.fillStyle = hatStyle === 'beekeeper' ? '#fef9c3' : '#10b981';
+  // Vest with crisp ink contour & swinging arms
+  const arm = Math.sin(walk) * 3;
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.roundRect(-15.5, -6 - arm * 0.5, 4.5, 12, 2);
+  ctx.roundRect(11, -6 + arm * 0.5, 4.5, 12, 2);
+  ctx.fill();
+
+  const vestGrad = ctx.createLinearGradient(0, -8, 0, 12);
+  if (hatStyle === 'beekeeper') {
+    vestGrad.addColorStop(0, '#fef9c3');
+    vestGrad.addColorStop(1, '#fde68a');
+  } else {
+    vestGrad.addColorStop(0, '#34d399');
+    vestGrad.addColorStop(1, '#059669');
+  }
+  ctx.fillStyle = vestGrad;
   ctx.beginPath();
   ctx.roundRect(-12, -8, 24, 19, 7);
   ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
   ctx.fillStyle = hatStyle === 'beekeeper' ? '#10b981' : '#ecfdf5';
   ctx.fillRect(-11, -1, 22, 3);
   ctx.fillRect(-11, 5, 22, 3);
 
-  // Head
+  // Head with crisp ink contour
   ctx.fillStyle = '#fcd9b6';
   ctx.beginPath();
   ctx.arc(0, -15, 9.5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
 
   if (hatStyle === 'beekeeper') {
     // Beekeeper straw/white protective veil hat
@@ -568,45 +590,109 @@ export class WasteSortGame implements MiniGameController {
     ctx.fillRect(0, 34, this.W, 3);
     ctx.fillRect(0, 56, this.W, 3);
 
-    // Passing SNCF train
-    ctx.fillStyle = '#1e3a5f';
+    // Passing SNCF train with headlight beam & pantograph
+    const beam = ctx.createLinearGradient(this.trainX + 355, 44, this.trainX + 460, 44);
+    beam.addColorStop(0, 'rgba(254, 249, 195, 0.45)');
+    beam.addColorStop(1, 'rgba(254, 249, 195, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(this.trainX + 352, 24);
+    ctx.lineTo(this.trainX + 460, 8);
+    ctx.lineTo(this.trainX + 460, 80);
+    ctx.lineTo(this.trainX + 352, 64);
+    ctx.closePath();
+    ctx.fill();
+
+    const tGrad = ctx.createLinearGradient(0, 18, 0, 70);
+    tGrad.addColorStop(0, '#2b4c7e');
+    tGrad.addColorStop(1, '#122642');
+    ctx.fillStyle = tGrad;
     ctx.beginPath();
     ctx.roundRect(this.trainX, 18, 360, 52, 16);
     ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
     ctx.fillStyle = '#10b981';
     ctx.fillRect(this.trainX + 16, 58, 328, 5);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath();
+    ctx.roundRect(this.trainX + 18, 22, 324, 9, 4);
+    ctx.fill();
     for (let wx = this.trainX + 26; wx < this.trainX + 320; wx += 34) {
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(wx, 29, 22, 15, 3.5);
+      ctx.fill();
       ctx.fillStyle = '#fef3c7';
       ctx.beginPath();
-      ctx.roundRect(wx, 28, 22, 14, 3);
+      ctx.roundRect(wx + 2, 31, 18, 11, 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(this.trainX + 352, 32, 3.2, 0, Math.PI * 2);
+    ctx.arc(this.trainX + 352, 56, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Yellow platform edge with embossed tactile dots
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 88, this.W, 7);
+    ctx.fillStyle = '#ca8a04';
+    for (let x = 8; x < this.W; x += 14) {
+      ctx.beginPath();
+      ctx.arc(x, 91.5, 1.6, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Yellow platform edge
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(0, 88, this.W, 6);
-
-    // Warm Austerlitz limestone concourse
-    const bg = ctx.createLinearGradient(0, 94, 0, this.H);
-    bg.addColorStop(0, '#f3eee2');
-    bg.addColorStop(1, '#e2d9c5');
+    // Warm Austerlitz limestone concourse + ambient occlusion + sunbeams
+    const bg = ctx.createLinearGradient(0, 95, 0, this.H);
+    bg.addColorStop(0, '#f4efe2');
+    bg.addColorStop(1, '#e1d7c2');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 94, this.W, this.H - 94);
+    ctx.fillRect(0, 95, this.W, this.H - 95);
 
-    // Subtle stone grid
-    ctx.strokeStyle = 'rgba(130, 114, 88, 0.14)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < this.W; x += 48) {
-      ctx.beginPath();
-      ctx.moveTo(x, 94);
-      ctx.lineTo(x, this.H);
-      ctx.stroke();
+    const ao = ctx.createLinearGradient(0, 95, 0, 118);
+    ao.addColorStop(0, 'rgba(15, 23, 42, 0.2)');
+    ao.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = ao;
+    ctx.fillRect(0, 95, this.W, 23);
+
+    // Subtle stone checkerboard + canopy diagonal light rays
+    for (let tx = 0; tx < this.W; tx += 48) {
+      for (let ty = 95; ty < this.H; ty += 48) {
+        if ((Math.floor(tx / 48) + Math.floor(ty / 48)) % 2 === 0) {
+          ctx.fillStyle = 'rgba(255, 253, 246, 0.34)';
+          ctx.fillRect(tx, ty, 48, 48);
+        }
+        ctx.strokeStyle = 'rgba(130, 114, 88, 0.13)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(tx, ty, 48, 48);
+      }
     }
-    for (let y = 94; y < this.H; y += 48) {
+
+    // Decorative corner potted trees framing the platform
+    for (const [tx, ty] of [
+      [34, 126],
+      [this.W - 34, 126],
+      [34, 344],
+      [this.W - 34, 344],
+    ]) {
+      ctx.fillStyle = 'rgba(15,23,42,0.18)';
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(this.W, y);
+      ctx.ellipse(tx + 2, ty + 6, 15, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#15803d';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 13, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath();
+      ctx.arc(tx - 3, ty - 3, 6, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Sorting bin dock strip along bottom
@@ -1211,20 +1297,44 @@ export class HoneyHiveGame implements MiniGameController {
     ctx.roundRect(0, 0, this.W, this.H, 12);
     ctx.clip();
 
-    // Lush Paris-Austerlitz rooftop meadow gradient
+    // Lush Paris-Austerlitz rooftop botanical meadow
     const grass = ctx.createLinearGradient(0, 0, this.W, this.H);
     grass.addColorStop(0, '#bbf7d0');
-    grass.addColorStop(0.5, '#86efac');
+    grass.addColorStop(0.45, '#86efac');
     grass.addColorStop(1, '#4ade80');
     ctx.fillStyle = grass;
     ctx.fillRect(0, 0, this.W, this.H);
 
-    // Wooden rooftop terrace deck on left (Stand Miel d'Austerlitz)
-    ctx.fillStyle = '#d6b68a';
+    // Subtle darker sunlit clover patches for rich organic ground texture
+    ctx.fillStyle = 'rgba(21, 128, 61, 0.11)';
+    for (let i = 0; i < 16; i++) {
+      const gx = 240 + ((i * 137) % (this.W - 280));
+      const gy = 36 + ((i * 89) % (this.H - 72));
+      ctx.beginPath();
+      ctx.ellipse(gx, gy, 42 + (i % 3) * 14, 24 + (i % 2) * 10, (i % 4) * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Paris-Austerlitz glass canopy arch silhouette peeking along upper rooftop border
+    ctx.strokeStyle = 'rgba(20, 44, 54, 0.16)';
+    ctx.lineWidth = 4;
+    for (let ax = 280; ax < this.W; ax += 180) {
+      ctx.beginPath();
+      ctx.arc(ax, 12, 74, 0, Math.PI);
+      ctx.stroke();
+    }
+
+    // Wooden rooftop cedar terrace deck on left (Stand Miel d'Austerlitz)
+    const deckGrad = ctx.createLinearGradient(0, 0, 210, 0);
+    deckGrad.addColorStop(0, '#c89f6e');
+    deckGrad.addColorStop(1, '#dfb98a');
+    ctx.fillStyle = deckGrad;
     ctx.fillRect(0, 0, 210, this.H);
-    ctx.strokeStyle = 'rgba(120, 72, 24, 0.2)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+    ctx.fillRect(210, 0, 8, this.H);
+    ctx.strokeStyle = 'rgba(120, 72, 24, 0.24)';
     ctx.lineWidth = 1.5;
-    for (let y = 0; y < this.H; y += 26) {
+    for (let y = 0; y < this.H; y += 24) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(210, y);
@@ -1961,16 +2071,40 @@ export class RailCheckGame implements MiniGameController {
       ctx.restore();
     }
 
-    // High-speed passing SNCF train
+    // High-speed passing SNCF train with headlight beam & windows
     if (this.incomingTrain && this.incomingTrain.active) {
       const tr = this.incomingTrain;
       const ty = TRACK_Y[tr.track];
-      ctx.fillStyle = '#1e3a5f';
+      const beam = ctx.createLinearGradient(tr.x + 405, ty, tr.x + 560, ty);
+      beam.addColorStop(0, 'rgba(254, 249, 195, 0.55)');
+      beam.addColorStop(1, 'rgba(254, 249, 195, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(tr.x + 404, ty - 20);
+      ctx.lineTo(tr.x + 560, ty - 38);
+      ctx.lineTo(tr.x + 560, ty + 38);
+      ctx.lineTo(tr.x + 404, ty + 20);
+      ctx.closePath();
+      ctx.fill();
+
+      const tGrad = ctx.createLinearGradient(0, ty - 26, 0, ty + 26);
+      tGrad.addColorStop(0, '#2a4d7c');
+      tGrad.addColorStop(1, '#0f2036');
+      ctx.fillStyle = tGrad;
       ctx.beginPath();
       ctx.roundRect(tr.x, ty - 26, 410, 52, 18);
       ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
       ctx.fillStyle = '#e11d48';
       ctx.fillRect(tr.x + 18, ty + 14, 372, 5);
+      for (let wx = tr.x + 28; wx < tr.x + 360; wx += 34) {
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.roundRect(wx, ty - 14, 22, 13, 3);
+        ctx.fill();
+      }
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();
       ctx.arc(tr.x + 402, ty - 10, 4, 0, Math.PI * 2);

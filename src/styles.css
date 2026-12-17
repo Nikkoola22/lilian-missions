@@ -95,6 +95,12 @@ button:focus-visible {
   gap: 10px;
 }
 
+.hud-left-cluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .hud-mobile-right {
   display: none;
   align-items: center;
@@ -997,8 +1003,15 @@ button:focus-visible {
     display: contents;
   }
 
-  .hud-brand-pill {
+  .hud-left-cluster {
     order: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .hud-brand-pill {
     padding: 4px 8px;
   }
 
@@ -1370,15 +1383,18 @@ button:focus-visible {
 
 .mini-prompt-pill {
   position: absolute;
-  top: 8px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100% - 260px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 5px 14px;
   border-radius: 999px;
-  background: rgba(11, 18, 30, 0.86);
-  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(11, 18, 30, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.32);
   color: #f8fafc;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
   pointer-events: none;

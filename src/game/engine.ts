@@ -1239,36 +1239,36 @@ export class BioRailEngine {
     const { viewportW, viewportH, overviewMode } = this.camera;
     const fitZoom = Math.min(viewportW / WORLD_WIDTH, viewportH / WORLD_HEIGHT);
 
-    // Determine whether we're on a compact/mobile screen where follow-camera makes gameplay dramatically better
-    const isCompactViewport = viewportW < 880 || viewportH < 520;
+    // On mobile landscape (e.g. 844x346) or compact screens, smoothly follow Lilian at a clean zoom;
+    // when overviewMode is toggled or on large desktop displays, frame the entire Paris-Austerlitz station cleanly!
+    const isCompactViewport = viewportW < 920 || viewportH < 500;
     let targetZoom: number;
     let targetX: number;
     let targetY: number;
 
     if (this.phase === 'title' || overviewMode || !isCompactViewport) {
-      targetZoom = fitZoom;
+      targetZoom = fitZoom * 0.985;
       targetX = WORLD_WIDTH / 2;
       targetY = WORLD_HEIGHT / 2;
     } else {
-      // Mobile follow-camera: zoom in generously so Lilian & stations are large, readable, and tactile!
-      const desiredMinZoom = viewportW < viewportH ? 0.72 : 0.78;
-      targetZoom = Math.max(fitZoom * 1.45, desiredMinZoom);
-      targetZoom = Math.min(targetZoom, 1.15);
+      // Smooth follow-camera tuned for crisp mobile landscape & portrait readability
+      const desiredZoom = viewportW > viewportH ? Math.max(fitZoom * 1.42, 0.72) : Math.max(fitZoom * 1.48, 0.76);
+      targetZoom = Math.min(desiredZoom, 1.05);
 
       const halfVisW = viewportW / (2 * targetZoom);
       const halfVisH = viewportH / (2 * targetZoom);
 
-      const activeWorldW = this.stats.ertUnlocked ? WORLD_WIDTH : ERT_DIVIDER_X + 120;
+      const activeWorldW = this.stats.ertUnlocked ? WORLD_WIDTH : ERT_DIVIDER_X + 110;
       const minX = Math.min(activeWorldW / 2, halfVisW);
       const maxX = Math.max(activeWorldW / 2, activeWorldW - halfVisW);
       const minY = Math.min(WORLD_HEIGHT / 2, halfVisH);
       const maxY = Math.max(WORLD_HEIGHT / 2, WORLD_HEIGHT - halfVisH);
 
       targetX = Math.max(minX, Math.min(maxX, this.player.x));
-      targetY = Math.max(minY, Math.min(maxY, this.player.y - 18));
+      targetY = Math.max(minY, Math.min(maxY, this.player.y - 12));
     }
 
-    const lerp = Math.min(1, dt * 7.5);
+    const lerp = Math.min(1, dt * 8.0);
     this.camera.zoom += (targetZoom - this.camera.zoom) * lerp;
     this.camera.x += (targetX - this.camera.x) * lerp;
     this.camera.y += (targetY - this.camera.y) * lerp;
