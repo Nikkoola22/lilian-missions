@@ -138,8 +138,12 @@ function drawMiniLilian(
   ctx.fillRect(-11, -1, 22, 3);
   ctx.fillRect(-11, 5, 22, 3);
 
-  // Head with crisp ink contour
-  ctx.fillStyle = '#fcd9b6';
+  // Head (Lilian : métisse & chauve) with warm gradient & crisp ink contour
+  const headGrad = ctx.createRadialGradient(-2.5, -19, 1.5, 0, -15, 10.5);
+  headGrad.addColorStop(0, '#cf9464');
+  headGrad.addColorStop(0.65, '#b87a4b');
+  headGrad.addColorStop(1, '#965d34');
+  ctx.fillStyle = headGrad;
   ctx.beginPath();
   ctx.arc(0, -15, 9.5, 0, Math.PI * 2);
   ctx.fill();
@@ -150,38 +154,44 @@ function drawMiniLilian(
   if (hatStyle === 'beekeeper') {
     // Beekeeper straw/white protective veil hat
     ctx.fillStyle = '#fde68a';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.ellipse(0, -22, 14, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = '#fef3c7';
     ctx.beginPath();
     ctx.arc(0, -23, 8.5, Math.PI, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
     // Protective mesh tint
     ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
     ctx.fillRect(-9, -19, 18, 10);
   } else if (hatStyle === 'hardhat') {
-    // SNCF yellow/white safety helmet
+    // SNCF yellow safety helmet
     ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(0, -18, 10.5, Math.PI, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
     ctx.fillRect(-12, -19, 24, 3.5);
   } else {
-    // Hair
-    ctx.fillStyle = '#3b2314';
+    // Smooth bald crown shine
+    ctx.fillStyle = 'rgba(255, 242, 224, 0.34)';
     ctx.beginPath();
-    ctx.arc(0, -17, 10, Math.PI * 0.94, Math.PI * 2.06);
+    ctx.ellipse(-3, -20, 3.6, 1.7, -0.35, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillRect(-9.5, -20, 19, 4.5);
   }
 
   // Eyes
   const ex = facingX * 2.2;
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.arc(-3 + ex, -14, 1.5, 0, Math.PI * 2);
-  ctx.arc(3 + ex, -14, 1.5, 0, Math.PI * 2);
+  ctx.arc(-3 + ex, -14.5, 1.5, 0, Math.PI * 2);
+  ctx.arc(3 + ex, -14.5, 1.5, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();

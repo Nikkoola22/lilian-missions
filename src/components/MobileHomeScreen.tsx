@@ -816,6 +816,7 @@ function drawHeroLilian(
 
   ctx.translate(0, breath);
 
+  // Left arm waving gently
   const wave = Math.sin(t * 4.5) * 0.18;
   ctx.save();
   ctx.translate(-13, -20);
@@ -824,12 +825,13 @@ function drawHeroLilian(
   ctx.beginPath();
   ctx.roundRect(-3, 0, 6, 15, 3);
   ctx.fill();
-  ctx.fillStyle = '#fcd9b6';
+  ctx.fillStyle = '#b87a4b';
   ctx.beginPath();
   ctx.arc(0, 16, 3.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
+  // Right arm holding SME tablet
   ctx.fillStyle = '#1e293b';
   ctx.beginPath();
   ctx.roundRect(11, -21, 6, 15, 3);
@@ -848,31 +850,52 @@ function drawHeroLilian(
   ctx.beginPath();
   ctx.roundRect(-13, -24, 26, 22, 7);
   ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
   ctx.fillStyle = '#ecfdf5';
   ctx.fillRect(-12, -16, 24, 3);
   ctx.fillRect(-12, -9, 24, 3);
 
-  ctx.fillStyle = '#fcd9b6';
+  // Head (Lilian : métisse & chauve, warm golden-caramel skin + clean bald highlight)
+  const headGrad = ctx.createRadialGradient(-3, -38, 2, 0, -33, 12);
+  headGrad.addColorStop(0, '#cf9464');
+  headGrad.addColorStop(0.65, '#b87a4b');
+  headGrad.addColorStop(1, '#965d34');
+  ctx.fillStyle = headGrad;
   ctx.beginPath();
-  ctx.arc(0, -33, 11, 0, Math.PI * 2);
+  ctx.arc(0, -33.5, 11.2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#3b2314';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Subtle bald head crown shine
+  ctx.fillStyle = 'rgba(255, 242, 224, 0.34)';
   ctx.beginPath();
-  ctx.arc(0, -35.5, 11.4, Math.PI * 0.92, Math.PI * 2.08);
+  ctx.ellipse(-3.5, -39.5, 4.2, 2.1, -0.35, 0, Math.PI * 2);
   ctx.fill();
+
+  // Expressive eyebrows, eyes & warm smile
+  ctx.strokeStyle = '#2b1810';
+  ctx.lineWidth = 1.3;
   ctx.beginPath();
-  ctx.roundRect(-11, -39, 22, 6, 3);
-  ctx.fill();
+  ctx.moveTo(-6, -36);
+  ctx.lineTo(-2, -36.5);
+  ctx.moveTo(2, -36.5);
+  ctx.lineTo(6, -36);
+  ctx.stroke();
 
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.arc(-3.6, -32.5, 1.5, 0, Math.PI * 2);
-  ctx.arc(3.6, -32.5, 1.5, 0, Math.PI * 2);
+  ctx.arc(-3.6, -33, 1.55, 0, Math.PI * 2);
+  ctx.arc(3.6, -33, 1.55, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#7c2d12';
-  ctx.lineWidth = 1.4;
+
+  ctx.strokeStyle = '#3b1f14';
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(0, -29.5, 3.2, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.arc(0, -30, 3.4, 0.15 * Math.PI, 0.85 * Math.PI);
   ctx.stroke();
 
   ctx.restore();

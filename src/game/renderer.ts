@@ -1338,8 +1338,12 @@ function drawLilian(ctx: CanvasRenderingContext2D, engine: BioRailEngine) {
   ctx.fillStyle = '#38bdf8';
   ctx.fillRect(11.5, -2.5 + armSwing * 0.4, 6, 9);
 
-  // Head (Lilian, 25 ans) with crisp ink contour
-  ctx.fillStyle = '#fcd9b6';
+  // Head (Lilian, 25 ans — métisse & chauve) with warm gradient & crisp ink contour
+  const headGrad = ctx.createRadialGradient(-2.5, -20, 1.5, 0, -16, 11);
+  headGrad.addColorStop(0, '#cf9464');
+  headGrad.addColorStop(0.65, '#b87a4b');
+  headGrad.addColorStop(1, '#965d34');
+  ctx.fillStyle = headGrad;
   ctx.beginPath();
   ctx.arc(0, -16, 10, 0, Math.PI * 2);
   ctx.fill();
@@ -1347,16 +1351,10 @@ function drawLilian(ctx: CanvasRenderingContext2D, engine: BioRailEngine) {
   ctx.lineWidth = 1.4;
   ctx.stroke();
 
-  // Styled brown hair with subtle warm highlight
-  ctx.fillStyle = '#3b2314';
+  // Subtle bald crown shine
+  ctx.fillStyle = 'rgba(255, 242, 224, 0.34)';
   ctx.beginPath();
-  ctx.arc(0, -18, 10.4, Math.PI * 0.92, Math.PI * 2.08);
-  ctx.fill();
-  roundRect(ctx, -10, -21, 20, 5.5, 3);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.beginPath();
-  ctx.ellipse(-3, -21.5, 4, 1.6, -0.2, 0, Math.PI * 2);
+  ctx.ellipse(-3, -21, 3.8, 1.8, -0.35, 0, Math.PI * 2);
   ctx.fill();
 
   // Directional expressive eyes
@@ -1364,8 +1362,8 @@ function drawLilian(ctx: CanvasRenderingContext2D, engine: BioRailEngine) {
   const ey = Math.max(-1, p.facingY * 1.5);
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.arc(-3.2 + ex, -14.5 + ey, 1.5, 0, Math.PI * 2);
-  ctx.arc(3.2 + ex, -14.5 + ey, 1.5, 0, Math.PI * 2);
+  ctx.arc(-3.2 + ex, -15 + ey, 1.5, 0, Math.PI * 2);
+  ctx.arc(3.2 + ex, -15 + ey, 1.5, 0, Math.PI * 2);
   ctx.fill();
 
   // Crisp name badge pill below Lilian
