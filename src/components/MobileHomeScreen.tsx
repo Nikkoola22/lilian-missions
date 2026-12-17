@@ -1,19 +1,31 @@
 import React, { useEffect, useRef } from 'react';
-import { BookOpen, Flame, Maximize2, Play, Trophy, Volume2, VolumeX } from 'lucide-react';
+import {
+  BookOpen,
+  Hexagon,
+  Maximize2,
+  Recycle,
+  TrainFront,
+  Volume2,
+  VolumeX,
+  Wrench,
+} from 'lucide-react';
+import { loadMiniHighScore, MiniGameId } from '../game/minigames';
 import { GameMode } from '../game/types';
 
 interface MobileHomeScreenProps {
-  highScore: number;
+  smeHighScore: number;
   muted: boolean;
-  onStart: (mode: GameMode) => void;
+  onStartSme: (mode: GameMode) => void;
+  onStartMiniGame: (id: MiniGameId) => void;
   onOpenCarnet: () => void;
   onToggleMute: () => void;
 }
 
 export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
-  highScore,
+  smeHighScore,
   muted,
-  onStart,
+  onStartSme,
+  onStartMiniGame,
   onOpenCarnet,
   onToggleMute,
 }) => {
@@ -78,6 +90,10 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
     }
   };
 
+  const wasteBest = loadMiniHighScore('waste_sort');
+  const honeyBest = loadMiniHighScore('honey_hives');
+  const railBest = loadMiniHighScore('rail_check');
+
   return (
     <div className="home-screen" role="main" aria-label="Accueil Lilian Missions">
       {/* Full-bleed panoramic animated illustration (Station, Train, Trees, Lilian) */}
@@ -91,12 +107,14 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
         </div>
 
         <div className="home-top-actions">
-          {highScore > 0 && (
-            <div className="home-highscore-pill tabular">
-              <Trophy size={13} color="#fbbf24" />
-              <span>{highScore.toLocaleString('fr-FR')} pts</span>
-            </div>
-          )}
+          <button
+            type="button"
+            className="home-carnet-pill"
+            onClick={onOpenCarnet}
+          >
+            <BookOpen size={14} color="#38bdf8" />
+            <span>9 Cibles SME</span>
+          </button>
           <button
             type="button"
             className="home-mute-btn"
@@ -121,43 +139,71 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
       <section className="home-title-hero">
         <h1 className="home-main-title">Lilian Missions</h1>
         <p className="home-subtitle">
-          Gare verte Paris-Austerlitz · Objectif 65 % valorisation 2026
+          4 jeux d’arcade SNCF · Paris-Austerlitz (Objectif 65 % · 2026)
         </p>
       </section>
 
-      {/* Bottom Horizontal Action Bar (single row on landscape!) */}
-      <section className="home-action-dock" aria-label="Lancer une partie">
-        <div className="home-horizontal-bar">
+      {/* Bottom Horizontal 4-Game Selector Bar (1 row in landscape!) */}
+      <section className="home-action-dock" aria-label="Choisir un jeu">
+        <div className="home-games-grid">
           <button
             type="button"
-            className="home-play-cta"
-            onClick={() => onStart('mission')}
+            className="home-game-card tone-emerald"
+            onClick={() => onStartMiniGame('waste_sort')}
           >
-            <span className="home-play-icon">
-              <Play size={18} fill="currentColor" />
+            <span className="home-game-icon" style={{ background: '#10b981', color: '#03261d' }}>
+              <Recycle size={18} strokeWidth={2.4} />
             </span>
-            <span className="home-play-copy">
-              <strong>Jouer · Mission 2026</strong>
-              <small>ERP · Déploiement ERT · 65 %</small>
+            <span className="home-game-meta">
+              <strong>Tri Express</strong>
+              <small>Détritus & Poubelles</small>
+              {wasteBest > 0 && <em className="tabular">★ {wasteBest}</em>}
             </span>
           </button>
 
           <button
             type="button"
-            className="home-sec-btn"
-            onClick={() => onStart('arcade')}
+            className="home-game-card tone-amber"
+            onClick={() => onStartMiniGame('honey_hives')}
           >
-            <Flame size={16} color="#f59e0b" />
-            <span>Arcade</span>
+            <span className="home-game-icon" style={{ background: '#f59e0b', color: '#422006' }}>
+              <Hexagon size={18} strokeWidth={2.4} />
+            </span>
+            <span className="home-game-meta">
+              <strong>Ruches & Miel</strong>
+              <small>Miel Biodiversité</small>
+              {honeyBest > 0 && <em className="tabular">★ {honeyBest}</em>}
+            </span>
           </button>
 
           <button
             type="button"
-            className="home-sec-btn"
-            onClick={onOpenCarnet}
+            className="home-game-card tone-crimson"
+            onClick={() => onStartMiniGame('rail_check')}
           >
-            <BookOpen size={16} color="#38bdf8" />
-            <span>9 Cibles SME</span>
+            <span className="home-game-icon" style={{ background: '#e11d48', color: '#ffffff' }}>
+              <Wrench size={18} strokeWidth={2.3} />
+            </span>
+            <span className="home-game-meta">
+              <strong>Rail Check</strong>
+              <small>État des Rails</small>
+              {railBest > 0 && <em className="tabular">★ {railBest}</em>}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="home-game-card tone-sky"
+            onClick={() => onStartSme('mission')}
+          >
+            <span className="home-game-icon" style={{ background: '#0284c7', color: '#ffffff' }}>
+              <TrainFront size={18} strokeWidth={2.3} />
+            </span>
+            <span className="home-game-meta">
+              <strong>Gare SME 2026</strong>
+              <small>ERP · ERT · 65 %</small>
+              {smeHighScore > 0 && <em className="tabular">★ {smeHighScore}</em>}
+            </span>
           </button>
         </div>
       </section>

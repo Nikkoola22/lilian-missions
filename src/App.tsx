@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Play, Zap } from 'lucide-react';
 import { GameHud } from './components/GameHud';
 import { LandscapeGuard } from './components/LandscapeGuard';
+import { MiniGameView } from './components/MiniGameView';
 import { MobileHomeScreen } from './components/MobileHomeScreen';
 import {
   CarnetModal,
@@ -10,6 +11,7 @@ import {
 } from './components/Overlays';
 import { TouchControls } from './components/TouchControls';
 import { BioRailEngine } from './game/engine';
+import { MiniGameId } from './game/minigames';
 import { renderGame } from './game/renderer';
 import { GameMode, HudSnapshot } from './game/types';
 
@@ -21,6 +23,7 @@ export const App: React.FC = () => {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [paused, setPaused] = useState(false);
   const [carnetOpen, setCarnetOpen] = useState(false);
+  const [activeMiniGame, setActiveMiniGame] = useState<MiniGameId | null>(null);
 
   useEffect(() => {
     const engine = new BioRailEngine((snapshot) => {
@@ -116,9 +119,21 @@ export const App: React.FC = () => {
   }, []);
 
   const handleStart = (mode: GameMode) => {
+    setActiveMiniGame(null);
     setCarnetOpen(false);
     setPaused(false);
     engineRef.current?.startNewGame(mode);
+  };
+
+  const handleStartMiniGame = (id: MiniGameId) => {
+    setCarnetOpen(false);
+    setPaused(false);
+    setActiveMiniGame(id);
+  };
+
+  const handleExitMiniGame = () => {
+    setActiveMiniGame(null);
+    engineRef.current?.returnToTitle();
   };
 
   const handleTogglePause = () => {
@@ -150,6 +165,20 @@ export const App: React.FC = () => {
     const localY = e.clientY - rect.top;
     eng.handleCanvasTap(localX, localY);
   };
+
+  if (activeMiniGame) {
+    return (
+      <>
+        <MiniGameView
+          gameId={activeMiniGame}
+          muted={hud?.muted ?? false}
+          onToggleMute={() => engineRef.current?.toggleMute()}
+          onExitHome={handleExitMiniGame}
+        />
+        <LandscapeGuard />
+      </>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -258,9 +287,10 @@ export const App: React.FC = () => {
 
       {hud?.phase === 'title' && (
         <MobileHomeScreen
-          highScore={hud.stats.highScore}
+          smeHighScore={hud.stats.highScore}
           muted={hud.muted}
-          onStart={handleStart}
+          onStartSme={handleStart}
+          onStartMiniGame={handleStartMiniGame}
           onOpenCarnet={handleOpenCarnet}
           onToggleMute={() => engineRef.current?.toggleMute()}
         />
