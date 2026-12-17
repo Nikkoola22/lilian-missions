@@ -1,0 +1,9 @@
+{
+  "name": "Lilian Missions — Paris-Austerlitz",
+  "short_name": "Lilian Missions",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b121e",
+  "theme_color": "#0b121e"
+}
