@@ -13,6 +13,45 @@ import { loadMiniHighScore, MiniGameId } from '../game/minigames';
 import { GameMode } from '../game/types';
 import { toggleFullscreen } from '../fullscreen';
 
+const HINT_KEY = 'lilian_install_hint_v1';
+
+/** iPhone Safari cannot hide its tabs with a web API: only the installed web-app is truly fullscreen. */
+const InstallHint: React.FC = () => {
+  const ua = navigator.userAgent;
+  const isIos = /iPhone|iPad|iPod/.test(ua) || (ua.includes('Mac') && 'ontouchend' in document);
+  const standalone =
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  const [open, setOpen] = React.useState(() => {
+    try {
+      return !localStorage.getItem(HINT_KEY);
+    } catch {
+      return true;
+    }
+  });
+  if (!isIos || standalone || !open) return null;
+  const close = () => {
+    try {
+      localStorage.setItem(HINT_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+    setOpen(false);
+  };
+  return (
+    <div className="install-hint" role="dialog" aria-label="Activer le vrai plein écran">
+      <strong>Vrai plein écran sur iPhone</strong>
+      <span>
+        Safari ne permet pas de masquer ses onglets. Touchez <b>Partager</b> (carré ↑) →{' '}
+        <b>Sur l’écran d’accueil</b>, puis lancez « Lilian Missions » depuis l’icône.
+      </span>
+      <button type="button" onClick={close}>
+        OK, compris
+      </button>
+    </div>
+  );
+};
+
 interface MobileHomeScreenProps {
   smeHighScore: number;
   muted: boolean;
@@ -83,6 +122,7 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
 
   return (
     <div className="home-screen" role="main" aria-label="Accueil Lilian Missions">
+      <InstallHint />
       {/* Full-bleed panoramic animated illustration (Station, Train, Trees, Lilian) */}
       <canvas ref={canvasRef} className="home-hero-canvas" aria-hidden="true" />
 

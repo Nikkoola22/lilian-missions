@@ -1751,3 +1751,36 @@ body,
 .game-canvas {
   width: 100% !important;
 }
+
+.install-hint {
+  position: absolute;
+  z-index: 60;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(8, 14, 26, 0.94);
+  border: 1.5px solid rgba(52, 211, 153, 0.7);
+  color: #f8fafc;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+}
+.install-hint strong {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 14px;
+}
+.install-hint button {
+  align-self: center;
+  padding: 6px 16px;
+  border-radius: 9px;
+  border: none;
+  background: #10b981;
+  color: #03261d;
+  font-weight: 800;
+}
