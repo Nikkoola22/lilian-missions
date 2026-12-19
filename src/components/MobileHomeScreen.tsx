@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { loadMiniHighScore, MiniGameId } from '../game/minigames';
 import { GameMode } from '../game/types';
+import { toggleFullscreen } from '../fullscreen';
 
 interface MobileHomeScreenProps {
   smeHighScore: number;
@@ -72,22 +73,8 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
     };
   }, []);
 
-  const handleFullscreen = async () => {
-    try {
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-        const orient = screen.orientation as ScreenOrientation & {
-          lock?: (orientation: string) => Promise<void>;
-        };
-        if (orient && typeof orient.lock === 'function') {
-          await orient.lock('landscape').catch(() => {});
-        }
-      } else if (document.fullscreenElement && document.exitFullscreen) {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // Ignore fullscreen restrictions
-    }
+  const handleFullscreen = () => {
+    void toggleFullscreen();
   };
 
   const wasteBest = loadMiniHighScore('waste_sort');

@@ -11,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { audio } from '../game/audio';
+import { extendSides } from '../fullscreen';
 import {
   createMiniGame,
   MiniGameController,
@@ -94,6 +95,9 @@ export const MiniGameView: React.FC<MiniGameViewProps> = ({
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           game.render(ctx, cssW, cssH);
+          const sc = Math.min(cssW / 960, cssH / 480);
+          const offX = (cssW - 960 * sc) / 2;
+          if (offX > 2) extendSides(ctx, canvas, offX, cssW - offX, cssW);
         }
       }
 

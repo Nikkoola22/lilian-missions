@@ -1690,3 +1690,64 @@ button:focus-visible {
     flex-direction: column;
   }
 }
+
+/* ======================================================
+   TRANSPARENT TOUCH CONTROLS + 100% WIDTH STAGE
+   ====================================================== */
+.virtual-stick-base,
+.virtual-stick-base.active {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.28) !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  opacity: 0.55 !important;
+}
+.virtual-stick-base.active {
+  opacity: 0.85 !important;
+  border-color: rgba(52, 211, 153, 0.75) !important;
+}
+.virtual-stick-knob {
+  background: rgba(52, 211, 153, 0.38) !important;
+  border: 1.5px solid rgba(236, 253, 245, 0.7) !important;
+  box-shadow: none !important;
+}
+.touch-circle-btn,
+.touch-circle-btn.action,
+.touch-circle-btn.sprint {
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  opacity: 0.5 !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.touch-circle-btn.action {
+  background: rgba(37, 99, 235, 0.22) !important;
+  border: 1.5px solid rgba(147, 197, 253, 0.8) !important;
+}
+.touch-circle-btn.sprint {
+  background: rgba(16, 185, 129, 0.22) !important;
+  border: 1.5px solid rgba(167, 243, 208, 0.8) !important;
+}
+.touch-circle-btn.sprint.cooling {
+  opacity: 0.28 !important;
+}
+.touch-circle-btn:active {
+  opacity: 0.9 !important;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.app-shell {
+  width: 100%;
+}
+.stage-wrapper,
+.game-canvas {
+  width: 100% !important;
+}

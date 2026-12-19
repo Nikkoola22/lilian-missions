@@ -1,6 +1,7 @@
 import { ERT_DIVIDER_X, SME_TARGETS, WORLD_HEIGHT, WORLD_WIDTH } from './constants';
 import { BioRailEngine } from './engine';
 import { ActorNpc, Incident, Station, TrainEntity } from './types';
+import { extendSides } from '../fullscreen';
 
 function roundRect(
   ctx: CanvasRenderingContext2D,
@@ -15,6 +16,7 @@ function roundRect(
 }
 
 export function renderGame(ctx: CanvasRenderingContext2D, engine: BioRailEngine) {
+  const canvasEl = ctx.canvas;
   const { x: camX, y: camY, zoom, viewportW, viewportH } = engine.camera;
 
   // Deep rail slate backdrop behind the station bounds
@@ -96,6 +98,13 @@ export function renderGame(ctx: CanvasRenderingContext2D, engine: BioRailEngine)
 
   ctx.restore(); // end world clip
   ctx.restore(); // end camera transform
+
+  // Extend the world edges to the screen borders: game uses 100% of the width
+  if (canvasEl) {
+    const left = viewportW / 2 - camX * zoom;
+    const right = left + WORLD_WIDTH * zoom;
+    extendSides(ctx, canvasEl, Math.max(0, left), Math.min(viewportW, right), viewportW);
+  }
 
   // Screen-space off-screen radar arrows (vital for mobile zoomed follow-camera!)
   if (engine.phase === 'playing') {
