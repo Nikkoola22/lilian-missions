@@ -152,7 +152,7 @@ export const MiniGameView: React.FC<MiniGameViewProps> = ({
     const game = gameRef.current;
     if (!el || !game) return;
     const rect = el.getBoundingClientRect();
-    const maxR = 34;
+    const maxR = Math.max(18, rect.width * 0.36);
     let dx = clientX - (rect.left + rect.width / 2);
     let dy = clientY - (rect.top + rect.height / 2);
     const dist = Math.hypot(dx, dy);

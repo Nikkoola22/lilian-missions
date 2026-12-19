@@ -100,13 +100,25 @@ export const GameHud: React.FC<GameHudProps> = ({
             {stats.combo > 1 && <div className="combo-badge tabular">×{stats.combo}</div>}
           </div>
 
+          {hud.phase === 'playing' && (
+            <button
+              type="button"
+              className={`icon-btn ${hud.overviewMode ? 'active-cam' : ''}`}
+              onClick={onToggleOverview}
+              title={hud.overviewMode ? 'Vue globale gare' : 'Zoomer sur Lilian'}
+              aria-label="Basculer zoom caméra"
+            >
+              {hud.overviewMode ? <Map size={15} /> : <LocateFixed size={15} />}
+            </button>
+          )}
+
           <button
             type="button"
             className="icon-btn"
             onClick={onToggleMute}
             aria-label={hud.muted ? 'Réactiver le son' : 'Couper le son'}
           >
-            {hud.muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            {hud.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
           </button>
 
           {hud.phase === 'playing' && (
@@ -116,7 +128,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               onClick={onTogglePause}
               aria-label={paused ? 'Reprendre' : 'Pause'}
             >
-              {paused ? <Play size={16} /> : <Pause size={16} />}
+              {paused ? <Play size={15} /> : <Pause size={15} />}
             </button>
           )}
         </div>

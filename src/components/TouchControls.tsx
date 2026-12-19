@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Check, LocateFixed, Map, Zap } from 'lucide-react';
+import { Check, Zap } from 'lucide-react';
 
 interface TouchControlsProps {
   dashReadyRatio: number;
@@ -10,15 +10,11 @@ interface TouchControlsProps {
   onToggleOverview: () => void;
 }
 
-const MAX_RADIUS = 38;
-
 export const TouchControls: React.FC<TouchControlsProps> = ({
   dashReadyRatio,
-  overviewMode,
   onJoystickChange,
   onDash,
   onAction,
-  onToggleOverview,
 }) => {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
@@ -28,17 +24,18 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     const el = baseRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    const maxR = Math.max(18, rect.width * 0.36);
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     let dx = clientX - cx;
     let dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
-    if (dist > MAX_RADIUS) {
-      dx = (dx / dist) * MAX_RADIUS;
-      dy = (dy / dist) * MAX_RADIUS;
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
     }
     setKnob({ x: dx, y: dy, active: true });
-    onJoystickChange(dx / MAX_RADIUS, dy / MAX_RADIUS);
+    onJoystickChange(dx / maxR, dy / maxR);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -64,7 +61,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
   return (
     <div className="mobile-touch-layer" aria-label="Contrôles tactiles">
-      {/* Left Thumb: Virtual Analog Stick */}
+      {/* Left Thumb: Translucent Compact Virtual Analog Stick */}
       <div
         ref={baseRef}
         className={`virtual-stick-base ${knob.active ? 'active' : ''}`}
@@ -81,21 +78,8 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
         />
       </div>
 
-      {/* Right Thumb: Camera Toggle + Action + Sprint */}
+      {/* Right Thumb: Compact Action + Sprint */}
       <div className="mobile-action-cluster">
-        <button
-          type="button"
-          className={`touch-mini-btn ${overviewMode ? 'active' : ''}`}
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            onToggleOverview();
-          }}
-          aria-label={overviewMode ? 'Suivre Lilian' : 'Vue globale gare'}
-        >
-          {overviewMode ? <LocateFixed size={18} /> : <Map size={18} />}
-          <span>{overviewMode ? 'Zoom' : 'Plan'}</span>
-        </button>
-
         <div className="mobile-main-btns">
           <button
             type="button"
@@ -106,7 +90,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             }}
             aria-label="Action rapide"
           >
-            <Check size={22} strokeWidth={2.6} />
+            <Check size={18} strokeWidth={2.8} />
             <span>Action</span>
           </button>
 
@@ -119,7 +103,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             }}
             aria-label="Sprint"
           >
-            <Zap size={22} fill="currentColor" />
+            <Zap size={18} fill="currentColor" />
             <span>Sprint</span>
           </button>
         </div>

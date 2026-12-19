@@ -724,9 +724,33 @@ function drawStation(
   roundRect(ctx, left + 1, top + 1, st.w - 2, st.h - 2, 11);
   ctx.stroke();
 
+  // Highlight Poste SME when carrying tickets, or Bureau Espace Vert when a Bon de Commande is needed
+  const isSmeDropTarget = st.kind === 'sme_desk' && engine.player.carryingTickets.length > 0;
+  const isEvOrderTarget =
+    st.kind === 'espace_vert_hub' &&
+    !engine.player.carryingBonDeCommande &&
+    engine.incidents.some((i) => i.needsOrder);
+  if (isSmeDropTarget || isEvOrderTarget) {
+    const pulseRing = 0.55 + Math.sin(engine.clockTime * 7) * 0.45;
+    ctx.strokeStyle = isSmeDropTarget
+      ? `rgba(59, 130, 246, ${0.5 + pulseRing * 0.5})`
+      : `rgba(22, 163, 74, ${0.5 + pulseRing * 0.5})`;
+    ctx.lineWidth = 4.5;
+    roundRect(ctx, left - 6, top - 6, st.w + 12, st.h + 12, 16);
+    ctx.stroke();
+  }
+
   // Crisp perimeter status border
-  ctx.strokeStyle = inc ? (inc.urgent ? '#e11d48' : SME_TARGETS[inc.target].color) : '#cbd5e1';
-  ctx.lineWidth = inc ? 3 : 1.8;
+  ctx.strokeStyle = inc
+    ? inc.urgent
+      ? '#e11d48'
+      : SME_TARGETS[inc.target].color
+    : isSmeDropTarget
+      ? '#3b82f6'
+      : isEvOrderTarget
+        ? '#16a34a'
+        : '#cbd5e1';
+  ctx.lineWidth = inc || isSmeDropTarget || isEvOrderTarget ? 3.5 : 1.8;
   roundRect(ctx, left, top, st.w, st.h, 12);
   ctx.stroke();
 
@@ -734,20 +758,20 @@ function drawStation(
   drawStationDetails(ctx, st, inc, engine);
 
   // Crisp architectural name plate nestled cleanly below the 2.5D plinth
-  const plateW = Math.max(st.w * 0.96, 86);
+  const plateW = Math.max(st.w * 1.02, 96);
   const plateY = top + st.h + depth + 4;
-  ctx.fillStyle = '#0f172a';
-  roundRect(ctx, st.x - plateW / 2, plateY, plateW, 18, 5);
+  ctx.fillStyle = '#09101d';
+  roundRect(ctx, st.x - plateW / 2, plateY, plateW, 20, 6);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(148,163,184,0.35)';
-  ctx.lineWidth = 1;
-  roundRect(ctx, st.x - plateW / 2, plateY, plateW, 18, 5);
+  ctx.strokeStyle = inc ? SME_TARGETS[inc.target].color : 'rgba(148,163,184,0.42)';
+  ctx.lineWidth = inc ? 1.5 : 1;
+  roundRect(ctx, st.x - plateW / 2, plateY, plateW, 20, 6);
   ctx.stroke();
 
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 10.5px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 11.5px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(st.shortName, st.x, plateY + 12.5);
+  ctx.fillText(st.shortName, st.x, plateY + 14);
 
   ctx.restore();
 }

@@ -358,9 +358,32 @@ export class WasteSortGame implements MiniGameController {
     const scale = Math.min(viewW / this.W, viewH / this.H);
     const offX = (viewW - this.W * scale) / 2;
     const offY = (viewH - this.H * scale) / 2;
-    const wx = Math.max(36, Math.min(this.W - 36, (localX - offX) / scale));
-    const wy = Math.max(115, Math.min(this.H - 36, (localY - offY) / scale));
+    let wx = Math.max(36, Math.min(this.W - 36, (localX - offX) / scale));
+    let wy = Math.max(115, Math.min(this.H - 36, (localY - offY) / scale));
+
+    // Snap generously to tapped litter or sorting bin for effortless smartphone play
+    let bestD = 68;
+    for (const item of this.litter) {
+      const d = Math.hypot(wx - item.x, wy - item.y);
+      if (d < bestD) {
+        bestD = d;
+        wx = item.x;
+        wy = item.y;
+      }
+    }
+    for (const bin of this.bins) {
+      const d = Math.hypot(wx - bin.x, wy - bin.y);
+      if (d < bestD) {
+        bestD = d;
+        wx = bin.x;
+        wy = bin.y - 12;
+      }
+    }
+
     this.tapTarget = { x: wx, y: wy };
+    if (Math.hypot(wx - this.px, wy - this.py) > 240 && this.dashCd <= 0) {
+      this.triggerDash();
+    }
   }
 
   private spawnLitter() {
@@ -715,13 +738,27 @@ export class WasteSortGame implements MiniGameController {
       const lift = bin.pulse * 5;
 
       if (hasMatch) {
+        const pulse = 0.55 + Math.sin(this.clock * 8) * 0.35;
         ctx.strokeStyle = bin.color;
-        ctx.lineWidth = 3;
-        ctx.globalAlpha = 0.55 + Math.sin(this.clock * 8) * 0.25;
+        ctx.lineWidth = 3.5;
+        ctx.globalAlpha = pulse;
         ctx.beginPath();
-        ctx.arc(bin.x, bin.y, 52, 0, Math.PI * 2);
+        ctx.arc(bin.x, bin.y, 54, 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
+
+        // Bouncing down arrow beacon above matching bin
+        const arrowY = bin.y - 54 + Math.sin(this.clock * 10) * 4;
+        ctx.fillStyle = bin.lid;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bin.x, arrowY + 12);
+        ctx.lineTo(bin.x - 10, arrowY);
+        ctx.lineTo(bin.x + 10, arrowY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
 
       // Bin 2.5D shadow + body
@@ -808,13 +845,23 @@ export class WasteSortGame implements MiniGameController {
       ctx.restore();
     }
 
-    // Tap waypoint
+    // Tap waypoint + dotted guide line
     if (this.tapTarget) {
-      ctx.strokeStyle = '#10b981';
-      ctx.lineWidth = 2;
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(this.tapTarget.x, this.tapTarget.y, 12, 0, Math.PI * 2);
+      ctx.moveTo(this.px, this.py);
+      ctx.lineTo(this.tapTarget.x, this.tapTarget.y);
       ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(this.tapTarget.x, this.tapTarget.y, 13, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Lilian + carried litter stack above head
@@ -1077,10 +1124,36 @@ export class HoneyHiveGame implements MiniGameController {
     const scale = Math.min(viewW / this.W, viewH / this.H);
     const offX = (viewW - this.W * scale) / 2;
     const offY = (viewH - this.H * scale) / 2;
-    this.tapTarget = {
-      x: Math.max(40, Math.min(this.W - 40, (localX - offX) / scale)),
-      y: Math.max(46, Math.min(this.H - 42, (localY - offY) / scale)),
-    };
+    let wx = Math.max(40, Math.min(this.W - 40, (localX - offX) / scale));
+    let wy = Math.max(46, Math.min(this.H - 42, (localY - offY) / scale));
+
+    // Snap generously to tapped hive, flower bed, or Stand Miel
+    let bestD = 72;
+    for (const h of this.hives) {
+      const d = Math.hypot(wx - h.x, wy - h.y);
+      if (d < bestD) {
+        bestD = d;
+        wx = h.x;
+        wy = h.y;
+      }
+    }
+    for (const fl of this.flowers) {
+      const d = Math.hypot(wx - fl.x, wy - fl.y);
+      if (d < bestD) {
+        bestD = d;
+        wx = fl.x;
+        wy = fl.y;
+      }
+    }
+    if (Math.hypot(wx - this.standX, wy - this.standY) < bestD) {
+      wx = this.standX;
+      wy = this.standY;
+    }
+
+    this.tapTarget = { x: wx, y: wy };
+    if (Math.hypot(wx - this.px, wy - this.py) > 240 && this.dashCd <= 0) {
+      this.triggerDash();
+    }
   }
 
   private burst(x: number, y: number, color: string, count = 12) {
@@ -1702,11 +1775,26 @@ export class RailCheckGame implements MiniGameController {
     const scale = Math.min(viewW / this.W, viewH / this.H);
     const offX = (viewW - this.W * scale) / 2;
     const offY = (viewH - this.H * scale) / 2;
-    this.tapTarget = {
-      x: Math.max(40, Math.min(this.W - 40, (localX - offX) / scale)),
-      y: Math.max(44, Math.min(this.H - 40, (localY - offY) / scale)),
-    };
+    let wx = Math.max(40, Math.min(this.W - 40, (localX - offX) / scale));
+    let wy = Math.max(44, Math.min(this.H - 40, (localY - offY) / scale));
+
+    // Snap generously to tapped track defect
+    let bestD = 72;
+    for (const def of this.defects) {
+      const dy = TRACK_Y[def.track];
+      const d = Math.hypot(wx - def.x, wy - dy);
+      if (d < bestD) {
+        bestD = d;
+        wx = def.x;
+        wy = dy;
+      }
+    }
+
+    this.tapTarget = { x: wx, y: wy };
     this.actionBoost = 0.35;
+    if (Math.hypot(wx - this.px, wy - this.py) > 240 && this.dashCd <= 0) {
+      this.triggerDash();
+    }
   }
 
   private spawnDefect(forcedTrack?: 0 | 1 | 2) {

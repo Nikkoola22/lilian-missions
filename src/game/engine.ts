@@ -131,10 +131,10 @@ export class BioRailEngine {
       vy: 0,
       facingX: 0,
       facingY: 1,
-      speed: 255,
+      speed: 285,
       dashTimer: 0,
       dashCooldown: 0,
-      dashMaxCooldown: 2.0,
+      dashMaxCooldown: 1.75,
       walkCycle: 0,
       carryingTickets: [],
       maxTickets: 3,
@@ -417,14 +417,43 @@ export class BioRailEngine {
   public setClickTarget(worldX: number, worldY: number) {
     if (this.phase !== 'playing' || this.paused) return;
     const maxX = this.stats.ertUnlocked ? WORLD_WIDTH - 36 : ERT_DIVIDER_X - 30;
-    const clampedX = Math.max(40, Math.min(maxX, worldX));
-    const clampedY = Math.max(198, Math.min(WORLD_HEIGHT - 36, worldY));
-    this.player.moveTarget = { x: clampedX, y: clampedY };
+    let targetX = Math.max(40, Math.min(maxX, worldX));
+    let targetY = Math.max(198, Math.min(WORLD_HEIGHT - 36, worldY));
+
+    // Snap generously to a tapped station or active NPC for effortless smartphone play
+    let bestSnapDist = 72;
+    for (const st of this.stations) {
+      if (st.zone === 'ERT' && !this.stats.ertUnlocked) continue;
+      const d = Math.hypot(worldX - st.x, worldY - st.y);
+      if (d < bestSnapDist) {
+        bestSnapDist = d;
+        targetX = st.x;
+        targetY = st.y;
+      }
+    }
+    for (const npc of this.actors) {
+      if (!npc.needsBriefing) continue;
+      if (npc.zone === 'ERT' && !this.stats.ertUnlocked) continue;
+      const d = Math.hypot(worldX - npc.x, worldY - npc.y);
+      if (d < bestSnapDist) {
+        bestSnapDist = d;
+        targetX = npc.x;
+        targetY = npc.y;
+      }
+    }
+
+    this.player.moveTarget = { x: targetX, y: targetY };
+
+    // Auto-sprint if tapping a faraway station and sprint is ready
+    const travelDist = Math.hypot(targetX - this.player.x, targetY - this.player.y);
+    if (travelDist > 290 && this.player.dashCooldown <= 0) {
+      this.triggerDash();
+    }
 
     // Ripple visual feedback at click target
     this.particles.push({
-      x: clampedX,
-      y: clampedY,
+      x: targetX,
+      y: targetY,
       vx: 0,
       vy: 0,
       size: 16,
@@ -1239,33 +1268,58 @@ export class BioRailEngine {
     const { viewportW, viewportH, overviewMode } = this.camera;
     const fitZoom = Math.min(viewportW / WORLD_WIDTH, viewportH / WORLD_HEIGHT);
 
-    // On mobile landscape (e.g. 844x346) or compact screens, smoothly follow Lilian at a clean zoom;
-    // when overviewMode is toggled or on large desktop displays, frame the entire Paris-Austerlitz station cleanly!
+    // Playable concourse band (y = 148..720): keeps a slim peek of Voie B + trains
+    // while giving 100% visibility to all ERP/ERT stations on short iPhone Safari screens!
+    const concourseTop = 148;
+    const concourseH = WORLD_HEIGHT - concourseTop; // 572
+    const activeWorldW = this.stats.ertUnlocked ? WORLD_WIDTH : ERT_DIVIDER_X + 75;
+    const concourseFitZoom = Math.min(viewportW / activeWorldW, viewportH / concourseH);
+
+    const isShortLandscape = viewportW > viewportH && viewportH < 440;
     const isCompactViewport = viewportW < 920 || viewportH < 500;
+
     let targetZoom: number;
     let targetX: number;
     let targetY: number;
 
-    if (this.phase === 'title' || overviewMode || !isCompactViewport) {
+    if (this.phase === 'title' || !isCompactViewport) {
+      targetZoom = fitZoom * 0.985;
+      targetX = WORLD_WIDTH / 2;
+      targetY = WORLD_HEIGHT / 2;
+    } else if (isShortLandscape) {
+      if (!overviewMode) {
+        // Default on smartphone landscape: tactical full-hall view (all active stations visible at once!)
+        targetZoom = concourseFitZoom * 0.985;
+        targetX = activeWorldW / 2;
+        targetY = concourseTop + concourseH / 2;
+      } else {
+        // Toggled "Zoom" mode: closer follow-camera that trims empty tracks at top
+        targetZoom = Math.min(Math.max(concourseFitZoom * 1.38, 0.56), 0.92);
+        const halfVisW = viewportW / (2 * targetZoom);
+        const halfVisH = viewportH / (2 * targetZoom);
+        const minX = Math.min(activeWorldW / 2, halfVisW);
+        const maxX = Math.max(activeWorldW / 2, activeWorldW - halfVisW);
+        const minY = Math.min(concourseTop + concourseH / 2, concourseTop + halfVisH);
+        const maxY = Math.max(concourseTop + concourseH / 2, WORLD_HEIGHT - halfVisH);
+        targetX = Math.max(minX, Math.min(maxX, this.player.x));
+        targetY = Math.max(minY, Math.min(maxY, this.player.y));
+      }
+    } else if (overviewMode) {
       targetZoom = fitZoom * 0.985;
       targetX = WORLD_WIDTH / 2;
       targetY = WORLD_HEIGHT / 2;
     } else {
-      // Smooth follow-camera tuned for crisp mobile landscape & portrait readability
-      const desiredZoom = viewportW > viewportH ? Math.max(fitZoom * 1.42, 0.72) : Math.max(fitZoom * 1.48, 0.76);
-      targetZoom = Math.min(desiredZoom, 1.05);
-
+      // Standard tablet / taller mobile follow-camera
+      const desiredZoom = Math.max(concourseFitZoom * 1.25, 0.68);
+      targetZoom = Math.min(desiredZoom, 1.0);
       const halfVisW = viewportW / (2 * targetZoom);
       const halfVisH = viewportH / (2 * targetZoom);
-
-      const activeWorldW = this.stats.ertUnlocked ? WORLD_WIDTH : ERT_DIVIDER_X + 110;
       const minX = Math.min(activeWorldW / 2, halfVisW);
       const maxX = Math.max(activeWorldW / 2, activeWorldW - halfVisW);
-      const minY = Math.min(WORLD_HEIGHT / 2, halfVisH);
-      const maxY = Math.max(WORLD_HEIGHT / 2, WORLD_HEIGHT - halfVisH);
-
+      const minY = Math.min(concourseTop + concourseH / 2, concourseTop + halfVisH);
+      const maxY = Math.max(concourseTop + concourseH / 2, WORLD_HEIGHT - halfVisH);
       targetX = Math.max(minX, Math.min(maxX, this.player.x));
-      targetY = Math.max(minY, Math.min(maxY, this.player.y - 12));
+      targetY = Math.max(minY, Math.min(maxY, this.player.y));
     }
 
     const lerp = Math.min(1, dt * 8.0);
