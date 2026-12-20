@@ -4,6 +4,7 @@ import { GameHud } from './components/GameHud';
 import { LandscapeGuard } from './components/LandscapeGuard';
 import { MiniGameView } from './components/MiniGameView';
 import { MobileHomeScreen } from './components/MobileHomeScreen';
+import { Runner3DView } from './components/Runner3DView';
 import {
   CarnetModal,
   EndReportOverlay,
@@ -24,6 +25,7 @@ export const App: React.FC = () => {
   const [paused, setPaused] = useState(false);
   const [carnetOpen, setCarnetOpen] = useState(false);
   const [activeMiniGame, setActiveMiniGame] = useState<MiniGameId | null>(null);
+  const [runner3DActive, setRunner3DActive] = useState(false);
 
   useEffect(() => {
     const engine = new BioRailEngine((snapshot) => {
@@ -118,21 +120,23 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  const handleStart = (mode: GameMode) => {
+  const handleStart = (_mode: GameMode) => {
     setActiveMiniGame(null);
     setCarnetOpen(false);
     setPaused(false);
-    engineRef.current?.startNewGame(mode);
+    setRunner3DActive(true);
   };
 
   const handleStartMiniGame = (id: MiniGameId) => {
     setCarnetOpen(false);
     setPaused(false);
+    setRunner3DActive(false);
     setActiveMiniGame(id);
   };
 
   const handleExitMiniGame = () => {
     setActiveMiniGame(null);
+    setRunner3DActive(false);
     engineRef.current?.returnToTitle();
   };
 
@@ -165,6 +169,19 @@ export const App: React.FC = () => {
     const localY = e.clientY - rect.top;
     eng.handleCanvasTap(localX, localY);
   };
+
+  if (runner3DActive) {
+    return (
+      <>
+        <Runner3DView
+          muted={hud?.muted ?? false}
+          onToggleMute={() => engineRef.current?.toggleMute()}
+          onExitHome={handleExitMiniGame}
+        />
+        <LandscapeGuard />
+      </>
+    );
+  }
 
   if (activeMiniGame) {
     return (
