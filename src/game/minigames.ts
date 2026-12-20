@@ -1,7 +1,7 @@
 import { audio } from './audio';
 import { getSprite, SpriteKey } from './sprites';
 
-export type MiniGameId = 'waste_sort' | 'honey_hives' | 'rail_check';
+export type MiniGameId = 'waste_sort' | 'honey_hives' | 'rail_check' | 'gare_sme';
 
 export interface MiniGameHud {
   gameId: MiniGameId;
@@ -2035,6 +2035,727 @@ export class RailCheckGame implements MiniGameController {
   }
 }
 
+/* ============================================================================
+   GAME 4: GARE SME 2026 — CENTRE DE PILOTAGE TACTILE (100% SMARTPHONE)
+   ============================================================================ */
+type SmeTool = 'IMPACT' | 'HSE' | 'MARGO';
+
+interface SmeSectorDef {
+  id: string;
+  title: string;
+  zone: 'ERP' | 'ERT';
+  color: string;
+  light: string;
+  icon: string;
+  tool: SmeTool;
+  missions: Array<{ label: string; taps: number; valo: number; urgent?: boolean }>;
+}
+
+interface ActiveSectorMission {
+  label: string;
+  tapsLeft: number;
+  maxTaps: number;
+  timeLeft: number;
+  maxTime: number;
+  valo: number;
+  urgent: boolean;
+  tool: SmeTool;
+}
+
+const SME_SECTORS: SmeSectorDef[] = [
+  {
+    id: 'dechets',
+    title: 'TRI & DÉCHETS',
+    zone: 'ERP',
+    color: '#059669',
+    light: '#34d399',
+    icon: '♻',
+    tool: 'IMPACT',
+    missions: [
+      { label: 'Corriger tri quais', taps: 1, valo: 3.2 },
+      { label: 'Non-conformité !', taps: 2, valo: 4.5, urgent: true },
+      { label: 'Sensibiliser cafés', taps: 1, valo: 2.8 },
+    ],
+  },
+  {
+    id: 'energie_eau',
+    title: 'ÉNERGIES & EAU',
+    zone: 'ERP',
+    color: '#d97706',
+    light: '#fbbf24',
+    icon: '⚡',
+    tool: 'MARGO',
+    missions: [
+      { label: 'Sobriété éclairage', taps: 1, valo: 1.8 },
+      { label: 'Fuite lavage rames', taps: 2, valo: 2.4, urgent: true },
+      { label: 'Relevé compteurs', taps: 1, valo: 1.5 },
+    ],
+  },
+  {
+    id: 'proprete',
+    title: 'PROPRETÉ & SANTÉ',
+    zone: 'ERP',
+    color: '#db2777',
+    light: '#f472b6',
+    icon: '✦',
+    tool: 'HSE',
+    missions: [
+      { label: 'Audit propreté ERP', taps: 1, valo: 2.1 },
+      { label: 'Brief prestataire', taps: 1, valo: 2.4 },
+      { label: 'Contrôle qualité air', taps: 1, valo: 1.9 },
+    ],
+  },
+  {
+    id: 'biodiv',
+    title: 'ESPACE VERT & BIO',
+    zone: 'ERP',
+    color: '#16a34a',
+    light: '#4ade80',
+    icon: '✿',
+    tool: 'MARGO',
+    missions: [
+      { label: 'Bon de Commande', taps: 1, valo: 2.5 },
+      { label: 'Planning Espace Vert', taps: 1, valo: 2.2 },
+      { label: 'Entretien biodiversité', taps: 2, valo: 3.0 },
+    ],
+  },
+  {
+    id: 'icpe',
+    title: 'VEILLE ICPE',
+    zone: 'ERT',
+    color: '#e11d48',
+    light: '#fb7185',
+    icon: '⚠',
+    tool: 'HSE',
+    missions: [
+      { label: 'Alerte ICPE !', taps: 2, valo: 3.8, urgent: true },
+      { label: 'Contrôle rétention', taps: 1, valo: 2.6 },
+      { label: 'Évaluation ERT', taps: 1, valo: 3.2 },
+    ],
+  },
+  {
+    id: 'materiaux',
+    title: 'MATÉRIAUX & ERT',
+    zone: 'ERT',
+    color: '#4f46e5',
+    light: '#818cf8',
+    icon: '◈',
+    tool: 'IMPACT',
+    missions: [
+      { label: 'Réemploi chantier', taps: 1, valo: 3.4 },
+      { label: 'Porteurs ERT', taps: 1, valo: 2.6 },
+      { label: 'Mobilité douce', taps: 1, valo: 2.0 },
+    ],
+  },
+];
+
+export class GareSmeDispatchGame implements MiniGameController {
+  private activeMissions: Array<ActiveSectorMission | null> = [null, null, null, null, null, null];
+  private cardFlash = [0, 0, 0, 0, 0, 0];
+  private tickets: SmeTool[] = [];
+  private readonly maxTickets = 4;
+  private tracePulse = 0;
+
+  private particles: Pt[] = [];
+  private floats: FloatMsg[] = [];
+
+  private score = 0;
+  private highScore = loadMiniHighScore('gare_sme');
+  private combo = 0;
+  private maxCombo = 0;
+  private valorisation = 44.0;
+  private resolvedCount = 0;
+  private tracedCount = 0;
+  private missedCount = 0;
+  private timeLeft = 75;
+  private spawnTimer = 0.6;
+  private clock = 0;
+  private cheerTimer = 0;
+  private shakeTimer = 0;
+  private finished = false;
+  private lastW = 844;
+  private lastH = 300;
+
+  constructor() {
+    this.restart();
+  }
+
+  public restart() {
+    this.activeMissions = [null, null, null, null, null, null];
+    this.cardFlash = [0, 0, 0, 0, 0, 0];
+    this.tickets = [];
+    this.tracePulse = 0;
+    this.particles = [];
+    this.floats = [];
+    this.score = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.valorisation = 44.0;
+    this.resolvedCount = 0;
+    this.tracedCount = 0;
+    this.missedCount = 0;
+    this.timeLeft = 75;
+    this.spawnTimer = 0.5;
+    this.clock = 0;
+    this.cheerTimer = 0;
+    this.shakeTimer = 0;
+    this.finished = false;
+
+    this.spawnMissionOn(0);
+    this.spawnMissionOn(1);
+    audio.playStationJingle();
+  }
+
+  public setKey(code: string, down: boolean) {
+    if (!down || this.finished) return;
+    if (code === 'Digit1') this.tapSector(0);
+    else if (code === 'Digit2') this.tapSector(1);
+    else if (code === 'Digit3') this.tapSector(2);
+    else if (code === 'Digit4') this.tapSector(3);
+    else if (code === 'Digit5') this.tapSector(4);
+    else if (code === 'Digit6') this.tapSector(5);
+    else if (code === 'Space' || code === 'Enter') this.flushTickets();
+  }
+
+  public clearKeys() {
+    // discrete taps
+  }
+
+  private getGridMetrics(w: number, h: number) {
+    const pad = 8;
+    const topPad = 28; // leave clean breathing room under prompt pill
+    const rightPanelW = Math.max(122, Math.min(185, w * 0.22));
+    const gridW = w - rightPanelW - pad * 3;
+    const gridH = h - topPad - pad;
+    const cardW = (gridW - pad * 2) / 3;
+    const cardH = (gridH - pad) / 2;
+    return { pad, topPad, rightPanelW, gridW, gridH, cardW, cardH };
+  }
+
+  private getCardRect(idx: number, w: number, h: number) {
+    const { pad, topPad, cardW, cardH } = this.getGridMetrics(w, h);
+    const col = idx % 3;
+    const row = Math.floor(idx / 3);
+    return {
+      x: pad + col * (cardW + pad),
+      y: topPad + row * (cardH + pad),
+      w: cardW,
+      h: cardH,
+    };
+  }
+
+  public pointerDown(x: number, y: number, w: number, h: number) {
+    if (this.finished) return;
+    this.lastW = w;
+    this.lastH = h;
+    const { pad, rightPanelW } = this.getGridMetrics(w, h);
+
+    // 1. Right-hand "POSTE SME — TRACER" dock button
+    if (x >= w - rightPanelW - pad) {
+      this.flushTickets();
+      return;
+    }
+
+    // 2. Check the 6 large sector cards
+    for (let i = 0; i < 6; i++) {
+      const r = this.getCardRect(i, w, h);
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+        this.tapSector(i);
+        return;
+      }
+    }
+  }
+
+  public pointerMove() {
+    // tap-only dispatch
+  }
+
+  public pointerUp() {
+    // tap-only dispatch
+  }
+
+  private isErtUnlocked(): boolean {
+    return this.timeLeft <= 56; // Act 2 unlocks ERT after 19 seconds!
+  }
+
+  private spawnMissionOn(forcedIdx?: number) {
+    const ertOpen = this.isErtUnlocked();
+    const candidates = [0, 1, 2, 3, 4, 5].filter((i) => {
+      if (this.activeMissions[i] !== null) return false;
+      if (SME_SECTORS[i].zone === 'ERT' && !ertOpen) return false;
+      return true;
+    });
+    if (candidates.length === 0) return;
+
+    const idx =
+      forcedIdx !== undefined && candidates.includes(forcedIdx)
+        ? forcedIdx
+        : candidates[Math.floor(Math.random() * candidates.length)];
+
+    const sec = SME_SECTORS[idx];
+    const tpl = sec.missions[Math.floor(Math.random() * sec.missions.length)];
+    const actSpeed = this.timeLeft < 25 ? 0.84 : ertOpen ? 0.92 : 1.0;
+    const maxTime = (tpl.urgent ? 6.5 : 8.5) * actSpeed;
+
+    this.activeMissions[idx] = {
+      label: tpl.label,
+      tapsLeft: tpl.taps,
+      maxTaps: tpl.taps,
+      timeLeft: maxTime,
+      maxTime,
+      valo: tpl.valo,
+      urgent: Boolean(tpl.urgent),
+      tool: sec.tool,
+    };
+
+    if (tpl.urgent) audio.playAlert();
+  }
+
+  private tapSector(idx: number) {
+    const m = this.activeMissions[idx];
+    const r = this.getCardRect(idx, this.lastW, this.lastH);
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+
+    if (!m) {
+      // Friendly small feedback if tapping an idle card
+      this.cardFlash[idx] = 0.4;
+      return;
+    }
+
+    m.tapsLeft -= 1;
+    this.cardFlash[idx] = 1;
+    const sec = SME_SECTORS[idx];
+
+    if (m.tapsLeft > 0) {
+      audio.playActionTick();
+      this.burst(cx, cy, sec.light, 8);
+      this.floats.push({ x: cx, y: cy - 12, text: 'Encore 1 clic !', color: '#fde047', life: 0.65, maxLife: 0.65 });
+      return;
+    }
+
+    // Mission resolved!
+    this.activeMissions[idx] = null;
+    this.resolvedCount += 1;
+    this.combo += 1;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.valorisation = Math.min(99, this.valorisation + m.valo);
+    const pts = (m.urgent ? 220 : 140) + Math.min(this.combo, 10) * 18;
+    this.score += pts;
+    this.cheerTimer = 0.45;
+
+    if (this.tickets.length < this.maxTickets) {
+      this.tickets.push(m.tool);
+    }
+
+    audio.playResolve(this.combo);
+    this.burst(cx, cy, sec.light, 14);
+    this.floats.push({
+      x: cx,
+      y: cy - 10,
+      text: `+${pts} · +${m.valo.toFixed(1)}%`,
+      color: sec.light,
+      life: 0.9,
+      maxLife: 0.9,
+    });
+  }
+
+  private flushTickets() {
+    if (this.tickets.length === 0) return;
+    const count = this.tickets.length;
+    const mult = count >= 4 ? 2.0 : count === 3 ? 1.65 : count === 2 ? 1.3 : 1.0;
+    const pts = Math.round(count * 130 * mult);
+    const valoGain = count * 1.4;
+    this.score += pts;
+    this.valorisation = Math.min(99, this.valorisation + valoGain);
+    this.tracedCount += count;
+    this.combo += count;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.tickets = [];
+    this.tracePulse = 1;
+    this.cheerTimer = 0.65;
+
+    const { pad, rightPanelW } = this.getGridMetrics(this.lastW, this.lastH);
+    const rx = this.lastW - rightPanelW / 2 - pad;
+    const ry = this.lastH * 0.62;
+    audio.playTraceBatch(count);
+    this.burst(rx, ry, '#38bdf8', 18);
+    this.floats.push({
+      x: rx,
+      y: ry - 20,
+      text: `TRACÉ ×${count} ! +${pts}`,
+      color: '#7dd3fc',
+      life: 1.05,
+      maxLife: 1.05,
+    });
+  }
+
+  private burst(x: number, y: number, color: string, count: number) {
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + Math.random() * 0.25;
+      const spd = 50 + Math.random() * 120;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 3.5 + Math.random() * 3,
+        color,
+        life: 0.45,
+        maxLife: 0.45,
+      });
+    }
+  }
+
+  public update(dt: number) {
+    const cdt = Math.min(dt, 0.05);
+    const wasErt = this.isErtUnlocked();
+    this.clock += cdt;
+    if (this.cheerTimer > 0) this.cheerTimer = Math.max(0, this.cheerTimer - cdt);
+    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - cdt);
+    if (this.tracePulse > 0) this.tracePulse = Math.max(0, this.tracePulse - cdt * 3.5);
+    for (let i = 0; i < 6; i++) this.cardFlash[i] = Math.max(0, this.cardFlash[i] - cdt * 3.5);
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= cdt;
+      if (p.life <= 0) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * cdt;
+      p.y += p.vy * cdt;
+    }
+    for (let i = this.floats.length - 1; i >= 0; i--) {
+      const f = this.floats[i];
+      f.life -= cdt;
+      f.y -= 30 * cdt;
+      if (f.life <= 0) this.floats.splice(i, 1);
+    }
+
+    if (this.finished) return;
+
+    this.timeLeft = Math.max(0, this.timeLeft - cdt);
+    if (!wasErt && this.isErtUnlocked()) {
+      audio.playUnlockErt();
+      this.spawnMissionOn(4);
+      this.floats.push({
+        x: this.lastW * 0.4,
+        y: this.lastH * 0.52,
+        text: 'ACTE 2 : ZONE ERT DÉBLOQUÉE !',
+        color: '#a5b4fc',
+        life: 1.5,
+        maxLife: 1.5,
+      });
+    }
+
+    if (this.timeLeft <= 0) {
+      this.finished = true;
+      if (this.score > this.highScore) {
+        this.highScore = Math.floor(this.score);
+        saveMiniHighScore('gare_sme', this.highScore);
+      }
+      audio.playUnlockErt();
+      return;
+    }
+
+    // Tick active missions
+    for (let i = 0; i < 6; i++) {
+      const m = this.activeMissions[i];
+      if (!m) continue;
+      m.timeLeft -= cdt;
+      if (m.timeLeft <= 0) {
+        this.activeMissions[i] = null;
+        this.combo = 0;
+        this.missedCount += 1;
+        this.valorisation = Math.max(20, this.valorisation - 2.2);
+        this.shakeTimer = 0.25;
+        audio.playMiss();
+        const r = this.getCardRect(i, this.lastW, this.lastH);
+        this.floats.push({
+          x: r.x + r.w / 2,
+          y: r.y + r.h / 2,
+          text: 'Délai dépassé !',
+          color: '#fb7185',
+          life: 0.9,
+          maxLife: 0.9,
+        });
+      }
+    }
+
+    // Spawn new SME missions at dynamic arcade cadence
+    const activeCount = this.activeMissions.filter(Boolean).length;
+    const maxConcurrent = this.timeLeft < 25 ? 4 : this.isErtUnlocked() ? 3 : 2;
+    this.spawnTimer -= cdt;
+    if (this.spawnTimer <= 0 && activeCount < maxConcurrent) {
+      this.spawnMissionOn();
+      this.spawnTimer = Math.max(0.75, 1.65 - (75 - this.timeLeft) * 0.011);
+    }
+  }
+
+  public render(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    this.lastW = w;
+    this.lastH = h;
+    ctx.save();
+    if (this.shakeTimer > 0) {
+      ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 5);
+    }
+
+    // 1. Sleek Paris-Austerlitz SME Control Center Backdrop
+    const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+    bgGrad.addColorStop(0, '#0a1526');
+    bgGrad.addColorStop(0.55, '#11223a');
+    bgGrad.addColorStop(1, '#091220');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle blueprint grid
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx < w; gx += 32) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, h);
+      ctx.stroke();
+    }
+
+    const ertOpen = this.isErtUnlocked();
+    const { pad, topPad, rightPanelW } = this.getGridMetrics(w, h);
+
+    // 2. Render the 6 Giant Tappable SME Sector Cards
+    SME_SECTORS.forEach((sec, idx) => {
+      const r = this.getCardRect(idx, w, h);
+      const m = this.activeMissions[idx];
+      const locked = sec.zone === 'ERT' && !ertOpen;
+      const flash = this.cardFlash[idx];
+      const urgentPulse = m && (m.urgent || m.timeLeft < 2.8) ? 0.5 + Math.sin(this.clock * 14) * 0.5 : 0;
+
+      // Card surface
+      const cardGrad = ctx.createLinearGradient(r.x, r.y, r.x, r.y + r.h);
+      if (locked) {
+        cardGrad.addColorStop(0, 'rgba(30, 41, 59, 0.45)');
+        cardGrad.addColorStop(1, 'rgba(15, 23, 42, 0.55)');
+      } else if (m) {
+        cardGrad.addColorStop(0, `${sec.color}55`);
+        cardGrad.addColorStop(1, '#0f1b2e');
+      } else {
+        cardGrad.addColorStop(0, '#16253b');
+        cardGrad.addColorStop(1, '#0d1726');
+      }
+      ctx.fillStyle = cardGrad;
+      ctx.beginPath();
+      ctx.roundRect(r.x, r.y, r.w, r.h, 13);
+      ctx.fill();
+
+      // Highlight border
+      ctx.strokeStyle = locked
+        ? 'rgba(148, 163, 184, 0.16)'
+        : m
+          ? urgentPulse > 0.5
+            ? '#ffffff'
+            : sec.light
+          : flash > 0
+            ? sec.light
+            : 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = m ? 2.6 : 1.3;
+      ctx.stroke();
+
+      // Top header strip: Icon + Title + Zone Tag
+      ctx.fillStyle = locked ? '#64748b' : sec.light;
+      ctx.font = '800 11px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${sec.icon} ${sec.title}`, r.x + 10, r.y + 16);
+
+      ctx.fillStyle = sec.zone === 'ERT' ? 'rgba(99, 102, 241, 0.28)' : 'rgba(16, 185, 129, 0.22)';
+      ctx.beginPath();
+      ctx.roundRect(r.x + r.w - 36, r.y + 7, 28, 16, 5);
+      ctx.fill();
+      ctx.fillStyle = sec.zone === 'ERT' ? '#c7d2fe' : '#a7f3d0';
+      ctx.font = '800 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(sec.zone, r.x + r.w - 22, r.y + 15.5);
+
+      if (locked) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Acte 2 · Déploiement ERT', r.x + r.w / 2, r.y + r.h * 0.6);
+      } else if (m) {
+        // Active Mission Pill + Circular Countdown Ring!
+        const ratio = Math.max(0, m.timeLeft / m.maxTime);
+        const cx = r.x + 28;
+        const cy = r.y + r.h * 0.62;
+        const rad = Math.min(18, r.h * 0.2);
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = ratio < 0.35 ? '#fb7185' : sec.light;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${Math.ceil(m.timeLeft)}`, cx, cy + 0.5);
+
+        // Action label
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${Math.max(11.5, Math.min(14, r.w * 0.082))}px "Space Grotesk", sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.fillText(m.label, cx + rad + 10, cy - 6);
+
+        ctx.fillStyle = m.urgent ? '#fda4af' : '#cbd5e1';
+        ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(
+          m.tapsLeft > 1 ? `TOUCHEZ ×${m.tapsLeft} · ${m.tool}` : `TOUCHEZ · ${m.tool}`,
+          cx + rad + 10,
+          cy + 10
+        );
+      } else {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Conforme ✓', r.x + r.w / 2, r.y + r.h * 0.62);
+      }
+    });
+
+    // 3. Right-Hand Vertical "POSTE SME" Traceability Console (with Lilian!)
+    const px = w - rightPanelW - pad;
+    const py = topPad;
+    const ph = h - topPad - pad;
+
+    const panelGrad = ctx.createLinearGradient(px, py, px, py + ph);
+    panelGrad.addColorStop(0, '#132642');
+    panelGrad.addColorStop(1, '#091426');
+    ctx.fillStyle = panelGrad;
+    ctx.beginPath();
+    ctx.roundRect(px, py, rightPanelW, ph, 14);
+    ctx.fill();
+
+    const hasTickets = this.tickets.length > 0;
+    const readyGlow = hasTickets ? 0.5 + Math.sin(this.clock * 8) * 0.5 : 0;
+    ctx.strokeStyle = hasTickets ? `rgba(56, 189, 248, ${0.55 + readyGlow * 0.45})` : 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = hasTickets ? 2.6 : 1.3;
+    ctx.stroke();
+
+    // Lilian at top of the Poste SME console
+    const lilScale = Math.max(0.75, Math.min(1.05, ph / 250));
+    drawLilianBust(ctx, px + rightPanelW / 2, py + 38 * lilScale, lilScale, 'vest', this.cheerTimer);
+
+    // 4 Ticket Slots (IMPACT / HSE / MARGO)
+    const slotTop = py + ph * 0.36;
+    const slotGap = 5;
+    const slotW = (rightPanelW - 18 - slotGap * 3) / 4;
+    for (let s = 0; s < this.maxTickets; s++) {
+      const sx = px + 9 + s * (slotW + slotGap);
+      const t = this.tickets[s];
+      ctx.fillStyle = t ? '#2563eb' : 'rgba(15, 23, 42, 0.7)';
+      ctx.beginPath();
+      ctx.roundRect(sx, slotTop, slotW, 24, 6);
+      ctx.fill();
+      ctx.strokeStyle = t ? '#93c5fd' : 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      if (t) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(t === 'IMPACT' ? 'IM' : t === 'MARGO' ? 'MA' : 'HS', sx + slotW / 2, slotTop + 12.5);
+      }
+    }
+
+    // Giant "TRACER SME" Button inside right panel
+    const btnY = slotTop + 34;
+    const btnH = Math.max(46, py + ph - btnY - 10);
+    const btnGrad = ctx.createLinearGradient(px, btnY, px, btnY + btnH);
+    if (hasTickets) {
+      btnGrad.addColorStop(0, '#38bdf8');
+      btnGrad.addColorStop(1, '#2563eb');
+    } else {
+      btnGrad.addColorStop(0, '#1e293b');
+      btnGrad.addColorStop(1, '#0f172a');
+    }
+    ctx.fillStyle = btnGrad;
+    ctx.beginPath();
+    ctx.roundRect(px + 9, btnY - this.tracePulse * 4, rightPanelW - 18, btnH, 11);
+    ctx.fill();
+
+    ctx.fillStyle = hasTickets ? '#ffffff' : '#64748b';
+    ctx.font = '800 13px "Space Grotesk", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      hasTickets ? `TRACER ×${this.tickets.length}` : 'POSTE SME',
+      px + rightPanelW / 2,
+      btnY + btnH * 0.42 - this.tracePulse * 4
+    );
+    ctx.font = '700 9.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = hasTickets ? '#e0f2fe' : '#475569';
+    ctx.fillText('IMPACT·HSE·MARGO', px + rightPanelW / 2, btnY + btnH * 0.72 - this.tracePulse * 4);
+
+    // Particles & floating texts
+    for (const p of this.particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (const f of this.floats) {
+      ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.5);
+      ctx.font = '800 13px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(9, 16, 29, 0.92)';
+      ctx.lineWidth = 3.5;
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  public getHud(): MiniGameHud {
+    const goalOk = this.valorisation >= 65;
+    const rank: 'S' | 'A' | 'B' | 'C' =
+      this.score >= 3800 && goalOk ? 'S' : this.score >= 2500 ? 'A' : this.score >= 1400 ? 'B' : 'C';
+
+    return {
+      gameId: 'gare_sme',
+      title: 'Gare SME 2026 · Pilotage Tactile',
+      score: this.score,
+      highScore: Math.max(this.score, this.highScore),
+      combo: this.combo,
+      timeLeft: this.timeLeft,
+      primaryLabel: 'Valo 2026',
+      primaryValue: `${this.valorisation.toFixed(1)}%`,
+      secondaryLabel: 'Acte',
+      secondaryValue: this.timeLeft < 25 ? '3 · Sprint' : this.isErtUnlocked() ? '2 · ERT' : '1 · ERP',
+      prompt:
+        this.tickets.length >= 3
+          ? 'Touchez « TRACER » à droite pour saisir vos tickets IMPACT / HSE / MARGO !'
+          : 'Touchez les zones actives pour piloter le SME & dépasser 65 % de valorisation',
+      finished: this.finished,
+      rank,
+      summaryLines: [
+        { label: 'Valorisation 2026', value: `${this.valorisation.toFixed(1)} %` },
+        { label: 'Missions SME résolues', value: `${this.resolvedCount}` },
+        { label: 'Tickets tracés (IMPACT/HSE/MARGO)', value: `${this.tracedCount}` },
+        { label: 'Combo maximum', value: `×${this.maxCombo}` },
+      ],
+    };
+  }
+}
+
 export function createMiniGame(id: MiniGameId): MiniGameController {
   switch (id) {
     case 'waste_sort':
@@ -2043,5 +2764,7 @@ export function createMiniGame(id: MiniGameId): MiniGameController {
       return new HoneyHiveGame();
     case 'rail_check':
       return new RailCheckGame();
+    case 'gare_sme':
+      return new GareSmeDispatchGame();
   }
 }

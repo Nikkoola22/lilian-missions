@@ -119,6 +119,7 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
   const wasteBest = loadMiniHighScore('waste_sort');
   const honeyBest = loadMiniHighScore('honey_hives');
   const railBest = loadMiniHighScore('rail_check');
+  const smeBest = Math.max(smeHighScore, loadMiniHighScore('gare_sme'));
 
   return (
     <div className="home-screen" role="main" aria-label="Accueil Lilian Missions">
@@ -221,15 +222,15 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
           <button
             type="button"
             className="home-game-card tone-sky"
-            onClick={() => onStartSme('mission')}
+            onClick={() => onStartMiniGame('gare_sme')}
           >
             <span className="home-game-icon" style={{ background: '#0284c7', color: '#ffffff' }}>
               <TrainFront size={18} strokeWidth={2.3} />
             </span>
             <span className="home-game-meta">
               <strong>Gare SME 2026</strong>
-              <small>Gestion · 9 Cibles</small>
-              {smeHighScore > 0 && <em className="tabular">★ {smeHighScore}</em>}
+              <small>Pilotage Tactile · 65 %</small>
+              {smeBest > 0 && <em className="tabular">★ {smeBest}</em>}
             </span>
           </button>
         </div>
