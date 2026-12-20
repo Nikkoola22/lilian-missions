@@ -1,4 +1,5 @@
 import { audio } from './audio';
+import { getSprite, SpriteKey } from './sprites';
 
 export type MiniGameId = 'waste_sort' | 'honey_hives' | 'rail_check';
 
@@ -543,80 +544,40 @@ export class WasteSortGame implements MiniGameController {
     ctx.save();
     ctx.translate(x, y);
 
+    // Contact shadow on the conveyor belt
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.85, r * 0.85, r * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     if (active) {
       const pulse = 1 + Math.sin(this.clock * 9) * 0.08;
-      ctx.strokeStyle = kind === 'icpe' ? '#fb7185' : '#ffffff';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = kind === 'icpe' ? '#fb7185' : '#34d399';
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.25 * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 1.24 * pulse, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Glowing scanner reticle ticks
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      for (let a = 0; a < 4; a++) {
+        const ang = (Math.PI / 2) * a + this.clock * 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.38, ang - 0.22, ang + 0.22);
+        ctx.stroke();
+      }
     }
 
-    // Crisp colored badge backing
-    const bgMap: Record<WasteKind, string> = {
-      plastique: '#facc15',
-      papier: '#3b82f6',
-      bio: '#b45309',
-      verre: '#10b981',
-      icpe: '#e11d48',
-    };
-    ctx.fillStyle = bgMap[kind];
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    // Distinct silhouette inside
-    ctx.fillStyle = '#ffffff';
-    if (kind === 'plastique') {
-      // Bottle
-      ctx.beginPath();
-      ctx.roundRect(-r * 0.28, -r * 0.45, r * 0.56, r * 0.95, 4);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-r * 0.16, -r * 0.62, r * 0.32, r * 0.2);
-    } else if (kind === 'papier') {
-      // Folded newspaper
-      ctx.beginPath();
-      ctx.roundRect(-r * 0.5, -r * 0.38, r, r * 0.76, 3);
-      ctx.fill();
-      ctx.fillStyle = '#2563eb';
-      ctx.fillRect(-r * 0.34, -r * 0.16, r * 0.68, 3);
-      ctx.fillRect(-r * 0.34, r * 0.06, r * 0.48, 3);
-    } else if (kind === 'bio') {
-      // Apple with green leaf
-      ctx.fillStyle = '#fef3c7';
-      ctx.beginPath();
-      ctx.arc(0, r * 0.08, r * 0.42, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#4ade80';
-      ctx.beginPath();
-      ctx.ellipse(r * 0.16, -r * 0.42, r * 0.26, r * 0.12, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (kind === 'verre') {
-      // Green glass jar/bottle
-      ctx.fillStyle = '#ecfdf5';
-      ctx.beginPath();
-      ctx.roundRect(-r * 0.34, -r * 0.38, r * 0.68, r * 0.84, 6);
-      ctx.fill();
-      ctx.fillStyle = '#059669';
-      ctx.fillRect(-r * 0.22, -r * 0.54, r * 0.44, r * 0.18);
+    const spriteKey: SpriteKey = `waste_${kind}`;
+    const img = getSprite(spriteKey);
+    if (img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, -r * 1.15, -r * 1.15, r * 2.3, r * 2.3);
     } else {
-      // ICPE hazard exclamation triangle
-      ctx.fillStyle = '#fde047';
+      ctx.fillStyle = kind === 'icpe' ? '#e11d48' : '#38bdf8';
       ctx.beginPath();
-      ctx.moveTo(0, -r * 0.54);
-      ctx.lineTo(r * 0.52, r * 0.42);
-      ctx.lineTo(-r * 0.52, r * 0.42);
-      ctx.closePath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.font = `900 ${Math.round(r * 0.8)}px "Space Grotesk", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('!', 0, r * 0.08);
     }
 
     ctx.restore();
@@ -631,83 +592,145 @@ export class WasteSortGame implements MiniGameController {
       ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 5);
     }
 
-    // 1. Bright Paris-Austerlitz sorting hall wall
+    // 1. Warm sunlit Paris-Austerlitz Belle Époque sorting hall
     const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-    bgGrad.addColorStop(0, '#132238');
-    bgGrad.addColorStop(0.54, '#1e3352');
+    bgGrad.addColorStop(0, '#0c1f35');
+    bgGrad.addColorStop(0.36, '#1a3a5c');
+    bgGrad.addColorStop(0.54, '#24476b');
     bgGrad.addColorStop(0.55, '#0f172a');
-    bgGrad.addColorStop(1, '#09101d');
+    bgGrad.addColorStop(1, '#080e1a');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle arched verrière windows in upper hall
-    const archCount = Math.max(4, Math.floor(w / 140));
+    // Arched verrière iron windows with warm morning sky glow
+    const archCount = Math.max(4, Math.floor(w / 135));
     const archW = w / archCount;
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-    ctx.lineWidth = 2;
     for (let i = 0; i < archCount; i++) {
+      const ax = i * archW + archW / 2;
+      const winGrad = ctx.createLinearGradient(0, h * 0.06, 0, h * 0.42);
+      winGrad.addColorStop(0, 'rgba(186, 230, 253, 0.16)');
+      winGrad.addColorStop(1, 'rgba(254, 240, 138, 0.06)');
+      ctx.fillStyle = winGrad;
       ctx.beginPath();
-      ctx.arc(i * archW + archW / 2, h * 0.32, archW * 0.42, Math.PI, 0);
+      ctx.arc(ax, h * 0.34, archW * 0.38, Math.PI, 0);
+      ctx.lineTo(ax + archW * 0.38, h * 0.42);
+      ctx.lineTo(ax - archW * 0.38, h * 0.42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
 
+    // Soft diagonal sunbeams streaming from the glass roof
+    ctx.save();
+    for (let s = 0; s < 3; s++) {
+      const sx = w * (0.16 + s * 0.3);
+      const beam = ctx.createLinearGradient(sx, 0, sx + 70, h * 0.55);
+      beam.addColorStop(0, 'rgba(254, 249, 195, 0.12)');
+      beam.addColorStop(1, 'rgba(254, 249, 195, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx + 60, 0);
+      ctx.lineTo(sx + 130, h * 0.55);
+      ctx.lineTo(sx + 50, h * 0.55);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
     // Lilian standing behind the conveyor belt cheering!
     const beltY = h * 0.44;
-    const lilScale = Math.max(0.85, Math.min(1.25, h / 260));
-    drawLilianBust(ctx, w * 0.86, beltY - 26 * lilScale, lilScale, 'vest', this.cheerTimer);
+    const lilScale = Math.max(0.88, Math.min(1.28, h / 250));
+    drawLilianBust(ctx, w * 0.87, beltY - 26 * lilScale, lilScale, 'vest', this.cheerTimer);
 
-    // 2. Full-width Industrial Conveyor Belt
-    const beltH = Math.max(24, h * 0.11);
-    ctx.fillStyle = '#334155';
+    // 2. Sculpted 2.5D Industrial Conveyor Belt with rotating rollers
+    const beltH = Math.max(28, h * 0.125);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(0, beltY + beltH / 2, w, 7);
+
+    // Brushed steel upper & lower rails
+    const railGrad = ctx.createLinearGradient(0, beltY - beltH / 2, 0, beltY + beltH / 2);
+    railGrad.addColorStop(0, '#64748b');
+    railGrad.addColorStop(0.18, '#334155');
+    railGrad.addColorStop(0.82, '#1e293b');
+    railGrad.addColorStop(1, '#475569');
+    ctx.fillStyle = railGrad;
     ctx.fillRect(0, beltY - beltH / 2, w, beltH);
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(0, beltY - beltH / 2 + 4, w, beltH - 8);
 
-    // Animated conveyor slats moving left -> right
-    ctx.fillStyle = '#475569';
+    // Dark rubber belt track + scrolling chevron ribs
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, beltY - beltH / 2 + 5, w, beltH - 10);
+    ctx.fillStyle = '#334155';
     for (let rx = -44 + this.beltOffset; rx < w + 44; rx += 44) {
-      ctx.fillRect(rx, beltY - beltH / 2 + 5, 10, beltH - 10);
+      ctx.fillRect(rx, beltY - beltH / 2 + 6, 12, beltH - 12);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(rx + 2, beltY - beltH / 2 + 6, 3, beltH - 12);
+      ctx.fillStyle = '#334155';
+    }
+
+    // Animated rotating steel rollers along bottom edge of conveyor
+    for (let gx = 28; gx < w - 16; gx += 76) {
+      ctx.save();
+      ctx.translate(gx, beltY + beltH / 2 - 2);
+      ctx.rotate(this.clock * 4.5);
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(4, 0);
+      ctx.moveTo(0, -4);
+      ctx.lineTo(0, 4);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Danger exit zone on right edge
-    const exitGrad = ctx.createLinearGradient(w - 90, 0, w, 0);
+    const exitGrad = ctx.createLinearGradient(w - 95, 0, w, 0);
     exitGrad.addColorStop(0, 'rgba(225, 29, 72, 0)');
-    exitGrad.addColorStop(1, 'rgba(225, 29, 72, 0.42)');
+    exitGrad.addColorStop(1, 'rgba(225, 29, 72, 0.48)');
     ctx.fillStyle = exitGrad;
-    ctx.fillRect(w - 90, beltY - beltH / 2, 90, beltH);
+    ctx.fillRect(w - 95, beltY - beltH / 2, 95, beltH);
 
     // 3. Draw Belt Items (frontmost highlighted!)
     const activeIdx = this.getActiveItemIndex();
-    const itemR = Math.max(18, Math.min(28, h * 0.095));
+    const itemR = Math.max(19, Math.min(30, h * 0.1));
     this.items.forEach((it, idx) => {
       const ix = this.itemScreenX(it.progress, w);
-      const iy = beltY - itemR * 0.65 + Math.sin(this.clock * 6 + it.bobPhase) * 2;
+      const iy = beltY - itemR * 0.62 + Math.sin(this.clock * 6 + it.bobPhase) * 2;
       const isFront = idx === activeIdx;
       this.drawWasteSprite(ctx, it.kind, ix, iy, itemR, isFront);
 
-      // Clear floating label on frontmost item or ICPE drum
       if (isFront || it.kind === 'icpe') {
-        ctx.fillStyle = it.kind === 'icpe' ? '#e11d48' : 'rgba(9, 16, 29, 0.9)';
+        ctx.fillStyle = it.kind === 'icpe' ? '#e11d48' : 'rgba(9, 16, 29, 0.92)';
         ctx.font = '800 11px "Space Grotesk", sans-serif';
-        const tw = ctx.measureText(it.label).width + 14;
+        const tw = ctx.measureText(it.label).width + 16;
         ctx.beginPath();
-        ctx.roundRect(ix - tw / 2, iy - itemR - 22, tw, 18, 6);
+        ctx.roundRect(ix - tw / 2, iy - itemR - 26, tw, 20, 7);
         ctx.fill();
+        ctx.strokeStyle = it.kind === 'icpe' ? '#fda4af' : 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(it.label, ix, iy - itemR - 13);
+        ctx.fillText(it.label, ix, iy - itemR - 16);
       }
     });
 
     // Flying sorted items
     for (const f of this.flying) {
       const fx = f.fromX + (f.toX - f.fromX) * f.t;
-      const fy = f.fromY + (f.toY - f.fromY) * f.t - Math.sin(f.t * Math.PI) * 55;
+      const fy = f.fromY + (f.toY - f.fromY) * f.t - Math.sin(f.t * Math.PI) * 58;
       this.drawWasteSprite(ctx, f.kind, fx, fy, itemR * (1 - f.t * 0.35), false);
     }
 
-    // 4. Four GIANT Full-Width Touch Bin Buttons along the bottom (56%..100% height)
+    // 4. Four GIANT Sculpted 2.5D Recycling Bin Buttons along the bottom
     const binTop = h * 0.58;
     const binH = h - binTop - 8;
     const gap = 8;
@@ -717,46 +740,54 @@ export class WasteSortGame implements MiniGameController {
     SORT_BINS.forEach((bin, idx) => {
       const bx = gap + idx * (binW + gap);
       const pulse = this.binPulse[idx];
-      const lift = pulse * 6;
+      const lift = pulse * 7;
       const isMatch = activeItem && activeItem.kind === bin.kind;
 
-      // Button shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      // Grounded shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
       ctx.beginPath();
-      ctx.roundRect(bx, binTop + 4, binW, binH, 14);
+      ctx.roundRect(bx + 2, binTop + 5, binW, binH, 14);
       ctx.fill();
 
-      // Main bin body
+      // Main 2.5D sculpted body
       const grad = ctx.createLinearGradient(0, binTop - lift, 0, binTop + binH);
       grad.addColorStop(0, bin.light);
-      grad.addColorStop(0.24, bin.color);
-      grad.addColorStop(1, '#0f172a');
+      grad.addColorStop(0.22, bin.color);
+      grad.addColorStop(1, '#0b1220');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.roundRect(bx, binTop - lift, binW, binH, 14);
       ctx.fill();
 
-      // Bright pulsing border on matching bin when combo < 2 (gentle visual guide)
-      ctx.strokeStyle = isMatch ? '#ffffff' : 'rgba(255,255,255,0.28)';
-      ctx.lineWidth = isMatch ? 2.8 : 1.4;
-      ctx.stroke();
-
-      // Bin lid slot
-      ctx.fillStyle = 'rgba(9, 16, 29, 0.65)';
+      // Inner specular glass highlight on top edge
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
       ctx.beginPath();
-      ctx.roundRect(bx + binW * 0.25, binTop + 8 - lift, binW * 0.5, 7, 3.5);
+      ctx.roundRect(bx + 4, binTop + 3 - lift, binW - 8, 8, 5);
       ctx.fill();
 
-      // Bold bin title
+      ctx.strokeStyle = isMatch ? '#ffffff' : 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = isMatch ? 3 : 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, binTop - lift, binW, binH, 14);
+      ctx.stroke();
+
+      // Animated disposal slot (opens wider when pulsed!)
+      const slotH = 7 + pulse * 5;
+      ctx.fillStyle = 'rgba(9, 16, 29, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(bx + binW * 0.24, binTop + 10 - lift, binW * 0.52, slotH, 4);
+      ctx.fill();
+
+      // Crisp bin title & subtitle
       ctx.fillStyle = '#ffffff';
       ctx.font = `800 ${Math.max(12, Math.min(16, Math.round(binW * 0.095)))}px "Space Grotesk", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(bin.title, bx + binW / 2, binTop + binH * 0.54 - lift);
+      ctx.fillText(bin.title, bx + binW / 2, binTop + binH * 0.56 - lift);
 
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
       ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(bin.sub, bx + binW / 2, binTop + binH * 0.78 - lift);
+      ctx.fillText(bin.sub, bx + binW / 2, binTop + binH * 0.8 - lift);
     });
 
     // Particles & floating texts
@@ -1128,86 +1159,117 @@ export class HoneyHiveGame implements MiniGameController {
       ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 5);
     }
 
-    // 1. Golden morning Parisian sky over Paris-Austerlitz
+    // 1. Golden-hour Parisian sky + radiant sun + volumetric clouds
     const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
-    skyGrad.addColorStop(0, '#0ea5e9');
-    skyGrad.addColorStop(0.55, '#7dd3fc');
-    skyGrad.addColorStop(0.85, '#fef3c7');
+    skyGrad.addColorStop(0, '#0369a1');
+    skyGrad.addColorStop(0.42, '#38bdf8');
+    skyGrad.addColorStop(0.76, '#fde68a');
+    skyGrad.addColorStop(0.92, '#fcd34d');
     skyGrad.addColorStop(1, '#15803d');
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Parallax Haussmann rooftops & glass verrière arches
-    const bgShift = (this.scrollX * 0.22) % 240;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
-    for (let bx = -240 - bgShift; bx < w + 240; bx += 240) {
-      ctx.fillRect(bx, h * 0.62, 110, h * 0.38);
+    // Radiant sun glow
+    const sunGlow = ctx.createRadialGradient(w * 0.78, h * 0.24, 6, w * 0.78, h * 0.24, h * 0.42);
+    sunGlow.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+    sunGlow.addColorStop(0.3, 'rgba(254, 240, 138, 0.45)');
+    sunGlow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(0, 0, w, h);
+
+    // Layer 1 (Slow): Soft clouds + Iconic Paris skyline (Eiffel Tower & Panthéon)
+    const cloudShift = (this.scrollX * 0.08) % 280;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+    for (let cx = -280 - cloudShift; cx < w + 280; cx += 280) {
       ctx.beginPath();
-      ctx.arc(bx + 175, h * 0.85, 58, Math.PI, 0);
+      ctx.arc(cx + 60, h * 0.22, 22, 0, Math.PI * 2);
+      ctx.arc(cx + 85, h * 0.19, 28, 0, Math.PI * 2);
+      ctx.arc(cx + 114, h * 0.23, 20, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Scrolling rooftop flowerbed strip along bottom
-    const fgShift = (this.scrollX * 0.7) % 90;
-    ctx.fillStyle = '#166534';
-    ctx.fillRect(0, h * 0.88, w, h * 0.12);
-    for (let fx = -90 - fgShift; fx < w + 90; fx += 90) {
-      ctx.fillStyle = '#22c55e';
+    const farShift = (this.scrollX * 0.14) % 420;
+    ctx.fillStyle = 'rgba(30, 58, 95, 0.28)';
+    for (let fx = -420 - farShift; fx < w + 420; fx += 420) {
+      // Tour Eiffel silhouette
       ctx.beginPath();
-      ctx.arc(fx + 30, h * 0.89, 18, Math.PI, 0);
+      ctx.moveTo(fx + 80, h * 0.88);
+      ctx.quadraticCurveTo(fx + 96, h * 0.62, fx + 99, h * 0.26);
+      ctx.lineTo(fx + 103, h * 0.26);
+      ctx.quadraticCurveTo(fx + 106, h * 0.62, fx + 122, h * 0.88);
+      ctx.closePath();
       ctx.fill();
+      // Haussmann block + Panthéon dome
+      ctx.fillRect(fx + 170, h * 0.64, 95, h * 0.26);
+      ctx.beginPath();
+      ctx.arc(fx + 217, h * 0.64, 24, Math.PI, 0);
+      ctx.fill();
+      ctx.fillRect(fx + 290, h * 0.7, 105, h * 0.2);
+    }
+
+    // Layer 2 (Mid): Paris-Austerlitz iron-and-glass verrière arches + Jardin des Plantes trees
+    const midShift = (this.scrollX * 0.34) % 240;
+    for (let bx = -240 - midShift; bx < w + 240; bx += 240) {
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(bx + 120, h * 0.88, 72, Math.PI, 0);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(22, 101, 52, 0.55)';
+      ctx.beginPath();
+      ctx.arc(bx + 35, h * 0.84, 24, 0, Math.PI * 2);
+      ctx.arc(bx + 56, h * 0.86, 20, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Layer 3 (Foreground): Scrolling rooftop biodiversity garden & wooden beehives!
+    const fgShift = (this.scrollX * 0.75) % 160;
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(0, h * 0.88, w, h * 0.12);
+    for (let gx = -160 - fgShift; gx < w + 160; gx += 160) {
+      ctx.fillStyle = '#16a34a';
+      ctx.beginPath();
+      ctx.arc(gx + 34, h * 0.9, 20, Math.PI, 0);
+      ctx.arc(gx + 64, h * 0.91, 16, Math.PI, 0);
+      ctx.fill();
+      // Mini wooden rooftop beehive
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.roundRect(gx + 105, h * 0.8, 28, 22, 3);
+      ctx.fill();
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(gx + 102, h * 0.77, 34, 6);
       ctx.fillStyle = '#fde047';
       ctx.beginPath();
-      ctx.arc(fx + 26, h * 0.86, 4, 0, Math.PI * 2);
+      ctx.arc(gx + 28, h * 0.86, 3.5, 0, Math.PI * 2);
+      ctx.arc(gx + 44, h * 0.88, 3, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Small Lilian cheering from bottom-left rooftop garden
-    drawLilianBust(ctx, 44, h - 22, 0.78, 'beekeeper', this.combo > 2 ? (this.clock * 2) % 1 : 0);
+    drawLilianBust(ctx, 44, h - 22, 0.8, 'beekeeper', this.combo > 2 ? (this.clock * 2) % 1 : 0);
 
-    // 2. Collectibles (Pollen flowers, Honey Jars, Water Shield)
+    // 2. Illustrated Retina SVG Collectibles (Sunflowers, Honey Jars, Water Shield)
     for (const c of this.collectibles) {
       const cy = c.yFrac * h + Math.sin(this.clock * 4 + c.bob) * 6;
       ctx.save();
       ctx.translate(c.x, cy);
       if (c.kind === 'pollen') {
-        ctx.fillStyle = '#fef08a';
-        for (let p = 0; p < 5; p++) {
-          const a = (Math.PI * 2 * p) / 5 + this.clock * 1.4;
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * 8, Math.sin(a) * 8, 5.5, 0, Math.PI * 2);
-          ctx.fill();
+        ctx.rotate(this.clock * 0.9 + c.bob);
+        const img = getSprite('sunflower');
+        if (img.complete && img.naturalWidth > 0) {
+          ctx.drawImage(img, -18, -18, 36, 36);
         }
-        ctx.fillStyle = '#f59e0b';
-        ctx.beginPath();
-        ctx.arc(0, 0, 6, 0, Math.PI * 2);
-        ctx.fill();
       } else if (c.kind === 'honey_jar') {
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
-        ctx.beginPath();
-        ctx.arc(0, 0, 21, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#f59e0b';
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(-11, -10, 22, 22, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fef9c3';
-        ctx.fillRect(-9, -14, 18, 5);
+        const img = getSprite('honey_jar');
+        if (img.complete && img.naturalWidth > 0) {
+          ctx.drawImage(img, -23, -23, 46, 46);
+        }
       } else {
-        // Blue water shield droplet
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-        ctx.beginPath();
-        ctx.arc(0, 0, 20, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#0284c7';
-        ctx.beginPath();
-        ctx.moveTo(0, -13);
-        ctx.quadraticCurveTo(13, 3, 0, 13);
-        ctx.quadraticCurveTo(-13, 3, 0, -13);
-        ctx.fill();
+        const img = getSprite('water_shield');
+        if (img.complete && img.naturalWidth > 0) {
+          ctx.drawImage(img, -21, -21, 42, 42);
+        }
       }
       ctx.restore();
     }
@@ -1696,27 +1758,36 @@ export class RailCheckGame implements MiniGameController {
         ctx.fillRect(0, top - 1, w, 2);
       }
 
-      // Scrolling sleepers
-      ctx.fillStyle = '#2d3748';
+      // Scrolling wooden sleepers with metallic rail clips
       for (let sx = -36 - this.scrollX; sx < w + 36; sx += 36) {
-        ctx.fillRect(sx, cy - 22, 10, 44);
+        ctx.fillStyle = '#263140';
+        ctx.fillRect(sx, cy - 24, 10, 48);
+        ctx.fillStyle = '#3b485b';
+        ctx.fillRect(sx, cy - 24, 10, 3);
       }
 
-      // Steel rails
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(0, cy - 14, w, 3.5);
-      ctx.fillRect(0, cy + 11, w, 3.5);
+      // Beveled steel rails with bright specular top edge
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(0, cy - 15, w, 4);
+      ctx.fillRect(0, cy + 11, w, 4);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, cy - 15, w, 1.4);
+      ctx.fillRect(0, cy + 11, w, 1.4);
 
-      // Track badge on left
+      // Track badge + SNCF LED signal light on left
       ctx.fillStyle = isSelected ? '#10b981' : '#0f172a';
       ctx.beginPath();
-      ctx.roundRect(10, cy - 11, 56, 22, 6);
+      ctx.roundRect(10, cy - 12, 68, 24, 7);
+      ctx.fill();
+      ctx.fillStyle = warned ? '#f43f5e' : '#34d399';
+      ctx.beginPath();
+      ctx.arc(21, cy, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = isSelected ? '#03261d' : '#cbd5e1';
       ctx.font = '800 10.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(laneNames[l], 38, cy);
+      ctx.fillText(laneNames[l], 49, cy);
 
       // Flashing train warning on right edge!
       if (warned) {
@@ -1738,53 +1809,76 @@ export class RailCheckGame implements MiniGameController {
       ctx.translate(ent.x, ey);
 
       if (ent.kind === 'train') {
-        // Red SNCF Express Train rocketing left
-        const headGrad = ctx.createLinearGradient(-135, 0, -230, 0);
-        headGrad.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+        // Aerodynamic SNCF TGV Express rocketing left with speed streaks
+        const headGrad = ctx.createLinearGradient(-135, 0, -245, 0);
+        headGrad.addColorStop(0, 'rgba(254, 240, 138, 0.6)');
         headGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
         ctx.fillStyle = headGrad;
         ctx.beginPath();
-        ctx.moveTo(-110, -14);
-        ctx.lineTo(-225, -34);
-        ctx.lineTo(-225, 34);
-        ctx.lineTo(-110, 14);
+        ctx.moveTo(-115, -14);
+        ctx.lineTo(-240, -38);
+        ctx.lineTo(-240, 38);
+        ctx.lineTo(-115, 14);
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = '#be123c';
-        ctx.strokeStyle = '#fda4af';
+        // Motion blur wind streaks trailing behind TGV
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(-115, -24, 230, 48, [18, 8, 8, 18]);
+        ctx.moveTo(125, -18);
+        ctx.lineTo(175, -18);
+        ctx.moveTo(130, 16);
+        ctx.lineTo(190, 16);
+        ctx.stroke();
+
+        // Brushed silver & crimson TGV car body
+        const tgvGrad = ctx.createLinearGradient(0, -25, 0, 25);
+        tgvGrad.addColorStop(0, '#f8fafc');
+        tgvGrad.addColorStop(0.35, '#cbd5e1');
+        tgvGrad.addColorStop(0.55, '#be123c');
+        tgvGrad.addColorStop(1, '#881337');
+        ctx.fillStyle = tgvGrad;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-125, 0);
+        ctx.quadraticCurveTo(-116, -24, -82, -24);
+        ctx.lineTo(120, -24);
+        ctx.lineTo(120, 24);
+        ctx.lineTo(-82, 24);
+        ctx.quadraticCurveTo(-116, 24, -125, 0);
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Windows & stripe
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-105, -3, 210, 5);
+        // Tinted aerodynamic cab visor + passenger windows
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(-108, -2);
+        ctx.lineTo(-86, -15);
+        ctx.lineTo(-70, -15);
+        ctx.lineTo(-78, -2);
+        ctx.closePath();
+        ctx.fill();
+
         ctx.fillStyle = '#fef08a';
-        for (let wx = -85; wx <= 80; wx += 34) {
+        for (let wx = -56; wx <= 92; wx += 30) {
           ctx.beginPath();
-          ctx.roundRect(wx, -16, 22, 10, 3);
+          ctx.roundRect(wx, -15, 20, 10, 3);
           ctx.fill();
         }
+        // Twin LED nose headlights
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-116, -8, 3.5, 0, Math.PI * 2);
+        ctx.arc(-116, 8, 3.5, 0, Math.PI * 2);
+        ctx.fill();
       } else if (ent.kind === 'battery') {
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
-        ctx.beginPath();
-        ctx.arc(0, 0, 22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#10b981';
-        ctx.strokeStyle = '#ecfdf5';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(-12, -14, 24, 28, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fef08a';
-        ctx.font = '900 14px "Space Grotesk", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('⚡', 0, 1);
+        const img = getSprite('rail_battery');
+        if (img.complete && img.naturalWidth > 0) {
+          ctx.drawImage(img, -23, -23, 46, 46);
+        }
       } else {
         const col = ent.kind === 'icpe' ? '#a855f7' : '#f59e0b';
         const pulse = 1 + Math.sin(this.clock * 10) * 0.12;
@@ -1830,24 +1924,65 @@ export class RailCheckGame implements MiniGameController {
     ctx.closePath();
     ctx.fill();
 
-    // Draisine chassis
-    ctx.fillStyle = this.boostTimer > 0 ? '#10b981' : '#f59e0b';
+    // Draisine chassis with beveled livery, bogie wheels & animated roof beacon
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.roundRect(-30, -14, 62, 34, 9);
+    ctx.fill();
+
+    // Spinning steel rail wheels
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-24, -20, 12, 4);
+    ctx.fillRect(14, -20, 12, 4);
+    ctx.fillRect(-24, 16, 12, 4);
+    ctx.fillRect(14, 16, 12, 4);
+
+    const chassisGrad = ctx.createLinearGradient(0, -18, 0, 18);
+    if (this.boostTimer > 0) {
+      chassisGrad.addColorStop(0, '#34d399');
+      chassisGrad.addColorStop(1, '#059669');
+    } else {
+      chassisGrad.addColorStop(0, '#fde047');
+      chassisGrad.addColorStop(1, '#d97706');
+    }
+    ctx.fillStyle = chassisGrad;
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.roundRect(-30, -17, 60, 34, 9);
+    ctx.roundRect(-32, -18, 64, 36, 10);
     ctx.fill();
     ctx.stroke();
 
-    // Windshield & wheels
+    // Glossy cyan windshield & amber flashing roof strobe
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath();
-    ctx.roundRect(12, -12, 12, 24, 4);
+    ctx.roundRect(14, -12, 12, 24, 4);
+    ctx.fill();
+    const strobe = 0.45 + Math.abs(Math.sin(this.clock * 14)) * 0.55;
+    ctx.fillStyle = `rgba(251, 146, 60, ${strobe})`;
+    ctx.beginPath();
+    ctx.arc(-22, 0, 5.5, 0, Math.PI * 2);
     ctx.fill();
 
     // Lilian driving with yellow SNCF hardhat!
-    drawLilianBust(ctx, -4, 1, 0.68, 'hardhat', 0);
+    drawLilianBust(ctx, -3, 1, 0.72, 'hardhat', 0);
     ctx.restore();
+
+    // Turbo Éco ×2 speed lines around viewport edges!
+    if (this.boostTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(110, 231, 183, 0.35)';
+      ctx.lineWidth = 2;
+      for (let s = 0; s < 8; s++) {
+        const sy = ((s * 43 + this.clock * 120) % h);
+        const sx = w - ((this.clock * 900 + s * 190) % (w + 180));
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 75, sy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Particles & floating texts
     for (const p of this.particles) {
