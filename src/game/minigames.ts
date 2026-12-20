@@ -14,8 +14,6 @@ export interface MiniGameHud {
   secondaryLabel: string;
   secondaryValue: string;
   prompt: string;
-  dashReadyRatio: number;
-  actionLabel: string;
   finished: boolean;
   rank: 'S' | 'A' | 'B' | 'C';
   summaryLines: Array<{ label: string; value: string }>;
@@ -26,10 +24,9 @@ export interface MiniGameController {
   render(ctx: CanvasRenderingContext2D, w: number, h: number): void;
   setKey(code: string, down: boolean): void;
   clearKeys(): void;
-  setJoystick(dx: number, dy: number): void;
-  tap(localX: number, localY: number, viewW: number, viewH: number): void;
-  triggerDash(): void;
-  triggerAction(): void;
+  pointerDown(x: number, y: number, w: number, h: number): void;
+  pointerMove(x: number, y: number, w: number, h: number): void;
+  pointerUp(x: number, y: number, w: number, h: number): void;
   restart(): void;
   getHud(): MiniGameHud;
 }
@@ -73,53 +70,22 @@ interface FloatMsg {
   maxLife: number;
 }
 
-function drawMiniLilian(
+/** Shared bald & mixed-race Lilian portrait/bust for mini-games */
+function drawLilianBust(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  walk: number,
-  facingX: number,
-  dashing: boolean,
-  hatStyle: 'normal' | 'beekeeper' | 'hardhat'
+  scale: number,
+  style: 'vest' | 'beekeeper' | 'hardhat',
+  cheer = 0
 ) {
-  const bob = Math.sin(walk) * 2.4;
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(x, y - Math.sin(cheer * Math.PI) * 6 * scale);
+  ctx.scale(scale, scale);
 
-  if (dashing) {
-    ctx.strokeStyle = 'rgba(16, 185, 129, 0.8)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, 24, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Shadow
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-  ctx.beginPath();
-  ctx.ellipse(0, 17, 14, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Legs
-  const stride = Math.sin(walk) * 4.5;
-  ctx.fillStyle = '#0f172a';
-  ctx.beginPath();
-  ctx.roundRect(-7, 5 + stride * 0.4, 5, 11, 2);
-  ctx.roundRect(2, 5 - stride * 0.4, 5, 11, 2);
-  ctx.fill();
-
-  ctx.translate(0, bob);
-
-  // Vest with crisp ink contour & swinging arms
-  const arm = Math.sin(walk) * 3;
-  ctx.fillStyle = '#1e293b';
-  ctx.beginPath();
-  ctx.roundRect(-15.5, -6 - arm * 0.5, 4.5, 12, 2);
-  ctx.roundRect(11, -6 + arm * 0.5, 4.5, 12, 2);
-  ctx.fill();
-
-  const vestGrad = ctx.createLinearGradient(0, -8, 0, 12);
-  if (hatStyle === 'beekeeper') {
+  // Shoulders / vest
+  const vestGrad = ctx.createLinearGradient(0, -4, 0, 22);
+  if (style === 'beekeeper') {
     vestGrad.addColorStop(0, '#fef9c3');
     vestGrad.addColorStop(1, '#fde68a');
   } else {
@@ -128,289 +94,367 @@ function drawMiniLilian(
   }
   ctx.fillStyle = vestGrad;
   ctx.beginPath();
-  ctx.roundRect(-12, -8, 24, 19, 7);
+  ctx.roundRect(-16, 2, 32, 20, 8);
   ctx.fill();
   ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  ctx.fillStyle = hatStyle === 'beekeeper' ? '#10b981' : '#ecfdf5';
-  ctx.fillRect(-11, -1, 22, 3);
-  ctx.fillRect(-11, 5, 22, 3);
+  // Reflective stripes
+  ctx.fillStyle = style === 'beekeeper' ? '#10b981' : '#ecfdf5';
+  ctx.fillRect(-15, 9, 30, 3);
+  ctx.fillRect(-15, 15, 30, 3);
 
-  // Head (Lilian : métisse & chauve) with warm gradient & crisp ink contour
-  const headGrad = ctx.createRadialGradient(-2.5, -19, 1.5, 0, -15, 10.5);
+  // Bald & mixed-race head (chauve et métisse)
+  const headGrad = ctx.createRadialGradient(-3, -14, 2, 0, -10, 14);
   headGrad.addColorStop(0, '#cf9464');
   headGrad.addColorStop(0.65, '#b87a4b');
   headGrad.addColorStop(1, '#965d34');
   ctx.fillStyle = headGrad;
   ctx.beginPath();
-  ctx.arc(0, -15, 9.5, 0, Math.PI * 2);
+  ctx.arc(0, -10, 12.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  if (hatStyle === 'beekeeper') {
-    // Beekeeper straw/white protective veil hat
-    ctx.fillStyle = '#fde68a';
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(0, -22, 14, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fef3c7';
-    ctx.beginPath();
-    ctx.arc(0, -23, 8.5, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // Protective mesh tint
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.fillRect(-9, -19, 18, 10);
-  } else if (hatStyle === 'hardhat') {
-    // SNCF yellow safety helmet
-    ctx.fillStyle = '#facc15';
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, -18, 10.5, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillRect(-12, -19, 24, 3.5);
-  } else {
-    // Smooth bald crown shine
-    ctx.fillStyle = 'rgba(255, 242, 224, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(-3, -20, 3.6, 1.7, -0.35, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // Crown shine
+  ctx.fillStyle = 'rgba(255, 240, 220, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(-4, -17, 4, 2, -0.35, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Eyes
-  const ex = facingX * 2.2;
+  // Eyes & smile
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.arc(-3 + ex, -14.5, 1.5, 0, Math.PI * 2);
-  ctx.arc(3 + ex, -14.5, 1.5, 0, Math.PI * 2);
+  ctx.arc(-4.2, -10, 1.5, 0, Math.PI * 2);
+  ctx.arc(4.2, -10, 1.5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = '#451a03';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, -7, 4.2, 0.15, Math.PI - 0.15);
+  ctx.stroke();
+
+  if (style === 'hardhat') {
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(0, -14, 13.5, Math.PI, 0);
+    ctx.fill();
+    ctx.strokeStyle = '#854d0e';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#eab308';
+    ctx.beginPath();
+    ctx.roundRect(-16, -15, 32, 4, 2);
+    ctx.fill();
+  } else if (style === 'beekeeper') {
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.ellipse(0, -19, 17, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(-10, -28, 20, 10, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
 
   ctx.restore();
 }
 
 /* ============================================================================
-   GAME 1: TRI EXPRESS — RÉCUPÉRER LES DÉTRITUS ET LES METTRE DANS LA BONNE POUBELLE
+   GAME 1: TRI EXPRESS — TAPIS ROULANT TAP-TO-SORT (100% PLEINE LARGEUR)
    ============================================================================ */
-type WasteType = 'plastique' | 'papier' | 'bio' | 'verre';
+type WasteKind = 'plastique' | 'papier' | 'bio' | 'verre' | 'icpe';
 
-interface WasteBin {
-  type: WasteType;
-  label: string;
-  short: string;
-  x: number;
-  y: number;
-  color: string;
-  lid: string;
-  pulse: number;
-}
-
-interface LitterItem {
+interface BeltItem {
   id: number;
-  type: WasteType;
+  kind: WasteKind;
   label: string;
-  x: number;
-  y: number;
-  rot: number;
-  life: number;
+  progress: number; // 0 (left) -> 1 (right exit)
+  bobPhase: number;
 }
 
-const WASTE_META: Record<WasteType, { label: string; binLabel: string; color: string; lid: string; examples: string[] }> = {
-  plastique: {
-    label: 'Plastique',
-    binLabel: 'Bac Jaune',
-    color: '#eab308',
-    lid: '#fde047',
-    examples: ['Bouteille', 'Gobelet', 'Canette'],
-  },
-  papier: {
-    label: 'Papier/Carton',
-    binLabel: 'Bac Bleu',
-    color: '#2563eb',
-    lid: '#60a5fa',
-    examples: ['Journal', 'Carton café', 'Ticket'],
-  },
-  bio: {
-    label: 'Biodéchets',
-    binLabel: 'Bac Marron',
-    color: '#92400e',
-    lid: '#d97706',
-    examples: ['Trognon', 'Peau banane', 'Marc café'],
-  },
-  verre: {
-    label: 'Verre',
-    binLabel: 'Bac Vert',
-    color: '#059669',
-    lid: '#34d399',
-    examples: ['Bouteille verre', 'Bocal'],
-  },
+interface FlyingSort {
+  kind: WasteKind;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  t: number; // 0..1
+  ok: boolean;
+}
+
+const SORT_BINS: Array<{
+  kind: Exclude<WasteKind, 'icpe'>;
+  title: string;
+  sub: string;
+  color: string;
+  light: string;
+  key: string;
+}> = [
+  { kind: 'plastique', title: 'PLASTIQUE', sub: 'Bac Jaune', color: '#ca8a04', light: '#fde047', key: '1' },
+  { kind: 'papier', title: 'PAPIER', sub: 'Bac Bleu', color: '#2563eb', light: '#60a5fa', key: '2' },
+  { kind: 'bio', title: 'BIODÉCHETS', sub: 'Bac Marron', color: '#92400e', light: '#f59e0b', key: '3' },
+  { kind: 'verre', title: 'VERRE', sub: 'Bac Vert', color: '#059669', light: '#34d399', key: '4' },
+];
+
+const WASTE_LABELS: Record<WasteKind, string[]> = {
+  plastique: ['Bouteille PET', 'Gobelet', 'Canette'],
+  papier: ['Journal', 'Carton café', 'Emballage'],
+  bio: ['Trognon', 'Peau banane', 'Marc café'],
+  verre: ['Bouteille verre', 'Bocal', 'Flacon'],
+  icpe: ['BIDON ICPE !'],
 };
 
 export class WasteSortGame implements MiniGameController {
-  private readonly W = 960;
-  private readonly H = 480;
-
-  private keys = new Set<string>();
-  private joy = { x: 0, y: 0 };
-  private px = 480;
-  private py = 270;
-  private facingX = 1;
-  private walk = 0;
-  private dashTimer = 0;
-  private dashCd = 0;
-  private tapTarget: { x: number; y: number } | null = null;
-
-  private carried: WasteType[] = [];
-  private readonly maxCarry = 4;
-  private bins: WasteBin[] = [];
-  private litter: LitterItem[] = [];
+  private items: BeltItem[] = [];
+  private flying: FlyingSort[] = [];
   private particles: Pt[] = [];
   private floats: FloatMsg[] = [];
+  private binPulse = [0, 0, 0, 0];
 
   private score = 0;
   private highScore = loadMiniHighScore('waste_sort');
   private combo = 0;
   private maxCombo = 0;
   private sortedOk = 0;
+  private icpeFixed = 0;
   private mistakes = 0;
-  private timeLeft = 75;
-  private spawnTimer = 0.6;
-  private trainX = -320;
+  private timeLeft = 65;
+  private spawnTimer = 0.4;
+  private beltOffset = 0;
   private clock = 0;
+  private cheerTimer = 0;
+  private shakeTimer = 0;
   private nextId = 1;
   private finished = false;
+  private lastW = 844;
+  private lastH = 300;
 
   constructor() {
     this.restart();
   }
 
   public restart() {
-    this.px = 480;
-    this.py = 275;
-    this.tapTarget = null;
-    this.carried = [];
-    this.litter = [];
+    this.items = [];
+    this.flying = [];
     this.particles = [];
     this.floats = [];
+    this.binPulse = [0, 0, 0, 0];
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
     this.sortedOk = 0;
+    this.icpeFixed = 0;
     this.mistakes = 0;
-    this.timeLeft = 75;
-    this.spawnTimer = 0.5;
-    this.trainX = 120;
-    this.dashTimer = 0;
-    this.dashCd = 0;
+    this.timeLeft = 65;
+    this.spawnTimer = 0.35;
+    this.clock = 0;
+    this.cheerTimer = 0;
+    this.shakeTimer = 0;
     this.finished = false;
 
-    const types: WasteType[] = ['plastique', 'papier', 'bio', 'verre'];
-    this.bins = types.map((type, idx) => ({
-      type,
-      label: WASTE_META[type].binLabel,
-      short: WASTE_META[type].label,
-      x: 165 + idx * 210,
-      y: 416,
-      color: WASTE_META[type].color,
-      lid: WASTE_META[type].lid,
-      pulse: 0,
-    }));
-
-    for (let i = 0; i < 6; i++) this.spawnLitter();
+    this.spawnItem(0.55);
+    this.spawnItem(0.28);
     audio.playStationJingle();
   }
 
   public setKey(code: string, down: boolean) {
-    if (down) this.keys.add(code);
-    else this.keys.delete(code);
+    if (!down || this.finished) return;
+    if (code === 'Digit1' || code === 'KeyA' || code === 'KeyQ') this.sortIntoBin(0);
+    else if (code === 'Digit2' || code === 'KeyZ' || code === 'KeyW') this.sortIntoBin(1);
+    else if (code === 'Digit3' || code === 'KeyE') this.sortIntoBin(2);
+    else if (code === 'Digit4' || code === 'KeyR') this.sortIntoBin(3);
+    else if (code === 'Space') this.tryNeutralizeIcpe();
   }
+
   public clearKeys() {
-    this.keys.clear();
-    this.joy = { x: 0, y: 0 };
-  }
-  public setJoystick(dx: number, dy: number) {
-    this.joy = { x: dx, y: dy };
-    if (Math.hypot(dx, dy) > 0.1) this.tapTarget = null;
-  }
-  public triggerDash() {
-    if (this.finished || this.dashCd > 0) return;
-    this.dashTimer = 0.22;
-    this.dashCd = 1.6;
-    audio.playDash();
-  }
-  public triggerAction() {
-    if (this.finished) return;
-    // Quick magnet pickup nearby litter OR quick dump into nearest bin
-    this.tryPickup(68);
-    this.tryDeposit(76);
+    // no continuous keys needed
   }
 
-  public tap(localX: number, localY: number, viewW: number, viewH: number) {
+  public pointerDown(x: number, y: number, w: number, h: number) {
     if (this.finished) return;
-    const scale = Math.min(viewW / this.W, viewH / this.H);
-    const offX = (viewW - this.W * scale) / 2;
-    const offY = (viewH - this.H * scale) / 2;
-    let wx = Math.max(36, Math.min(this.W - 36, (localX - offX) / scale));
-    let wy = Math.max(115, Math.min(this.H - 36, (localY - offY) / scale));
+    this.lastW = w;
+    this.lastH = h;
 
-    // Snap generously to tapped litter or sorting bin for effortless smartphone play
-    let bestD = 68;
-    for (const item of this.litter) {
-      const d = Math.hypot(wx - item.x, wy - item.y);
-      if (d < bestD) {
-        bestD = d;
-        wx = item.x;
-        wy = item.y;
-      }
-    }
-    for (const bin of this.bins) {
-      const d = Math.hypot(wx - bin.x, wy - bin.y);
-      if (d < bestD) {
-        bestD = d;
-        wx = bin.x;
-        wy = bin.y - 12;
+    // 1. Check if user tapped directly on an ICPE hazard drum on the belt!
+    const beltY = h * 0.44;
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const it = this.items[i];
+      if (it.kind !== 'icpe') continue;
+      const ix = this.itemScreenX(it.progress, w);
+      if (Math.hypot(x - ix, y - (beltY - 12)) < Math.max(52, h * 0.22)) {
+        this.neutralizeIcpeAt(i, ix, beltY - 12);
+        return;
       }
     }
 
-    this.tapTarget = { x: wx, y: wy };
-    if (Math.hypot(wx - this.px, wy - this.py) > 240 && this.dashCd <= 0) {
-      this.triggerDash();
+    // 2. Check if user tapped one of the 4 giant bottom bin zones
+    if (y >= h * 0.56) {
+      const binIdx = Math.max(0, Math.min(3, Math.floor((x / w) * 4)));
+      this.sortIntoBin(binIdx);
+      return;
+    }
+
+    // 3. If tapped upper area and an ICPE is frontmost, neutralize it
+    if (this.items.some((it) => it.kind === 'icpe')) {
+      this.tryNeutralizeIcpe();
     }
   }
 
-  private spawnLitter() {
-    if (this.litter.length >= 14) return;
-    const types: WasteType[] = ['plastique', 'papier', 'bio', 'verre'];
-    const type = types[Math.floor(Math.random() * types.length)];
-    const ex = WASTE_META[type].examples;
-    this.litter.push({
-      id: this.nextId++,
-      type,
-      label: ex[Math.floor(Math.random() * ex.length)],
-      x: 75 + Math.random() * (this.W - 150),
-      y: 135 + Math.random() * 195,
-      rot: (Math.random() - 0.5) * 0.7,
-      life: 24,
+  public pointerMove() {
+    // instant tap sorting
+  }
+
+  public pointerUp() {
+    // instant tap sorting
+  }
+
+  private itemScreenX(progress: number, w: number): number {
+    return 36 + progress * (w - 72);
+  }
+
+  private getActiveItemIndex(): number {
+    if (this.items.length === 0) return -1;
+    let bestIdx = 0;
+    let bestProg = -1;
+    for (let i = 0; i < this.items.length; i++) {
+      if (this.items[i].progress > bestProg) {
+        bestProg = this.items[i].progress;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  private tryNeutralizeIcpe() {
+    const idx = this.items.findIndex((it) => it.kind === 'icpe');
+    if (idx === -1) return;
+    const it = this.items[idx];
+    this.neutralizeIcpeAt(idx, this.itemScreenX(it.progress, this.lastW), this.lastH * 0.42);
+  }
+
+  private neutralizeIcpeAt(idx: number, sx: number, sy: number) {
+    this.items.splice(idx, 1);
+    this.icpeFixed += 1;
+    this.sortedOk += 1;
+    this.combo += 1;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    const pts = 220 + Math.min(this.combo, 8) * 20;
+    this.score += pts;
+    this.cheerTimer = 0.5;
+    audio.playResolve(this.combo);
+    this.burst(sx, sy, '#fb7185', 16);
+    this.floats.push({
+      x: sx,
+      y: sy - 24,
+      text: `ICPE SÉCURISÉ ! +${pts}`,
+      color: '#fda4af',
+      life: 1.0,
+      maxLife: 1.0,
     });
   }
 
-  private burst(x: number, y: number, color: string, count = 12) {
+  private sortIntoBin(binIdx: number) {
+    const idx = this.getActiveItemIndex();
+    if (idx === -1) return;
+
+    const item = this.items[idx];
+    const bin = SORT_BINS[binIdx];
+    const w = this.lastW;
+    const h = this.lastH;
+    const fromX = this.itemScreenX(item.progress, w);
+    const fromY = h * 0.42;
+    const toX = ((binIdx + 0.5) / 4) * w;
+    const toY = h * 0.78;
+
+    this.binPulse[binIdx] = 1;
+    this.items.splice(idx, 1);
+
+    if (item.kind === 'icpe') {
+      // Mistake: put ICPE hazard into normal bin!
+      this.combo = 0;
+      this.mistakes += 1;
+      this.score = Math.max(0, this.score - 90);
+      this.shakeTimer = 0.25;
+      audio.playMiss();
+      this.burst(toX, toY, '#e11d48', 14);
+      this.floats.push({
+        x: toX,
+        y: toY - 28,
+        text: 'DANGER ICPE ! Touchez le bidon !',
+        color: '#fda4af',
+        life: 1.1,
+        maxLife: 1.1,
+      });
+      return;
+    }
+
+    const ok = item.kind === bin.kind;
+    this.flying.push({ kind: item.kind, fromX, fromY, toX, toY, t: 0, ok });
+
+    if (ok) {
+      this.sortedOk += 1;
+      this.combo += 1;
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+      const pts = 110 + Math.min(this.combo, 10) * 18;
+      this.score += pts;
+      this.cheerTimer = 0.4;
+      audio.playResolve(this.combo);
+      this.burst(toX, toY - 12, bin.light, 12);
+      this.floats.push({
+        x: toX,
+        y: toY - 30,
+        text: `+${pts}${this.combo >= 3 ? ` ×${this.combo}` : ''}`,
+        color: bin.light,
+        life: 0.85,
+        maxLife: 0.85,
+      });
+    } else {
+      this.combo = 0;
+      this.mistakes += 1;
+      this.score = Math.max(0, this.score - 50);
+      this.shakeTimer = 0.2;
+      audio.playMiss();
+      this.burst(toX, toY - 10, '#f43f5e', 10);
+      this.floats.push({
+        x: toX,
+        y: toY - 30,
+        text: 'Mauvais bac !',
+        color: '#fda4af',
+        life: 0.9,
+        maxLife: 0.9,
+      });
+    }
+  }
+
+  private spawnItem(forcedProgress = 0) {
+    if (this.items.length >= 6) return;
+    const isIcpe = this.sortedOk >= 3 && Math.random() < 0.14 && !this.items.some((i) => i.kind === 'icpe');
+    const kinds: Array<Exclude<WasteKind, 'icpe'>> = ['plastique', 'papier', 'bio', 'verre'];
+    const kind: WasteKind = isIcpe ? 'icpe' : kinds[Math.floor(Math.random() * kinds.length)];
+    const labels = WASTE_LABELS[kind];
+    this.items.push({
+      id: this.nextId++,
+      kind,
+      label: labels[Math.floor(Math.random() * labels.length)],
+      progress: forcedProgress,
+      bobPhase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  private burst(x: number, y: number, color: string, count: number) {
     for (let i = 0; i < count; i++) {
       const a = (Math.PI * 2 * i) / count + Math.random() * 0.3;
-      const spd = 45 + Math.random() * 110;
+      const spd = 55 + Math.random() * 130;
       this.particles.push({
         x,
         y,
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
+        vy: Math.sin(a) * spd - 35,
         size: 3.5 + Math.random() * 3.5,
         color,
         life: 0.45,
@@ -422,19 +466,33 @@ export class WasteSortGame implements MiniGameController {
   public update(dt: number) {
     const cdt = Math.min(dt, 0.05);
     this.clock += cdt;
+    if (this.cheerTimer > 0) this.cheerTimer = Math.max(0, this.cheerTimer - cdt);
+    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - cdt);
+    for (let i = 0; i < 4; i++) this.binPulse[i] = Math.max(0, this.binPulse[i] - cdt * 4);
 
-    // Background station train cruising along top track
-    this.trainX += 115 * cdt;
-    if (this.trainX > this.W + 180) {
-      this.trainX = -460;
-      // Passing train drops 2 extra litter items!
-      if (!this.finished) {
-        this.spawnLitter();
-        this.spawnLitter();
+    // Update particles, floats, flying arcs
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= cdt;
+      if (p.life <= 0) {
+        this.particles.splice(i, 1);
+        continue;
       }
+      p.x += p.vx * cdt;
+      p.y += p.vy * cdt;
+      p.vy += 220 * cdt;
+    }
+    for (let i = this.floats.length - 1; i >= 0; i--) {
+      const f = this.floats[i];
+      f.life -= cdt;
+      f.y -= 36 * cdt;
+      if (f.life <= 0) this.floats.splice(i, 1);
+    }
+    for (let i = this.flying.length - 1; i >= 0; i--) {
+      this.flying[i].t += cdt * 4.2;
+      if (this.flying[i].t >= 1) this.flying.splice(i, 1);
     }
 
-    this.updateParticles(cdt);
     if (this.finished) return;
 
     this.timeLeft = Math.max(0, this.timeLeft - cdt);
@@ -448,441 +506,260 @@ export class WasteSortGame implements MiniGameController {
       return;
     }
 
-    if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - cdt);
-    if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - cdt);
+    // Conveyor speed gently ramps up with time
+    const ramp = 1 + (65 - this.timeLeft) / 80;
+    const beltSpeed = 0.145 * ramp;
+    this.beltOffset = (this.beltOffset + beltSpeed * this.lastW * cdt) % 44;
 
-    // Movement
-    let dx = 0;
-    let dy = 0;
-    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA') || this.keys.has('KeyQ')) dx -= 1;
-    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) dx += 1;
-    if (this.keys.has('ArrowUp') || this.keys.has('KeyW') || this.keys.has('KeyZ')) dy -= 1;
-    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) dy += 1;
-
-    if (dx !== 0 || dy !== 0) {
-      this.tapTarget = null;
-      const len = Math.hypot(dx, dy);
-      dx /= len;
-      dy /= len;
-    } else if (Math.hypot(this.joy.x, this.joy.y) > 0.1) {
-      dx = this.joy.x;
-      dy = this.joy.y;
-    } else if (this.tapTarget) {
-      const tx = this.tapTarget.x - this.px;
-      const ty = this.tapTarget.y - this.py;
-      const d = Math.hypot(tx, ty);
-      if (d > 10) {
-        dx = tx / d;
-        dy = ty / d;
-      } else {
-        this.tapTarget = null;
+    // Advance belt items
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const it = this.items[i];
+      it.progress += beltSpeed * cdt;
+      if (it.progress >= 1.02) {
+        this.items.splice(i, 1);
+        this.combo = 0;
+        this.mistakes += 1;
+        this.shakeTimer = 0.22;
+        audio.playMiss();
+        this.floats.push({
+          x: this.lastW - 70,
+          y: this.lastH * 0.36,
+          text: 'Déchet raté !',
+          color: '#fb7185',
+          life: 0.9,
+          maxLife: 0.9,
+        });
       }
     }
 
-    const spd = 275 * (this.dashTimer > 0 ? 2.05 : 1);
-    this.px = Math.max(36, Math.min(this.W - 36, this.px + dx * spd * cdt));
-    this.py = Math.max(112, Math.min(this.H - 36, this.py + dy * spd * cdt));
-    if (Math.hypot(dx, dy) > 0.1) {
-      this.facingX = dx >= 0 ? 1 : -1;
-      this.walk += cdt * (this.dashTimer > 0 ? 18 : 11);
-    }
-
-    // Automatic smooth pickup & bin deposit
-    this.tryPickup(42);
-    this.tryDeposit(58);
-
-    // Spawn cadence
     this.spawnTimer -= cdt;
     if (this.spawnTimer <= 0) {
-      this.spawnLitter();
-      this.spawnTimer = Math.max(1.1, 2.2 - (75 - this.timeLeft) * 0.015);
-    }
-
-    for (const b of this.bins) {
-      if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - cdt * 3);
+      this.spawnItem(0);
+      this.spawnTimer = Math.max(0.68, 1.45 - (65 - this.timeLeft) * 0.011);
     }
   }
 
-  private tryPickup(radius: number) {
-    if (this.carried.length >= this.maxCarry) return;
-    for (let i = this.litter.length - 1; i >= 0; i--) {
-      const item = this.litter[i];
-      if (Math.hypot(this.px - item.x, this.py - item.y) <= radius) {
-        this.carried.push(item.type);
-        this.litter.splice(i, 1);
-        audio.playActionTick();
-        this.burst(item.x, item.y, WASTE_META[item.type].color, 7);
-        this.floats.push({
-          x: item.x,
-          y: item.y - 14,
-          text: `+ ${item.label}`,
-          color: WASTE_META[item.type].lid,
-          life: 0.85,
-          maxLife: 0.85,
-        });
-        if (this.carried.length >= this.maxCarry) break;
-      }
-    }
-  }
-
-  private tryDeposit(radius: number) {
-    if (this.carried.length === 0) return;
-    for (const bin of this.bins) {
-      if (Math.hypot(this.px - bin.x, this.py - bin.y) <= radius) {
-        // Deposit all matching items in carried bag into this bin!
-        const matchingIndices: number[] = [];
-        this.carried.forEach((t, idx) => {
-          if (t === bin.type) matchingIndices.push(idx);
-        });
-
-        if (matchingIndices.length > 0) {
-          const count = matchingIndices.length;
-          for (let i = matchingIndices.length - 1; i >= 0; i--) {
-            this.carried.splice(matchingIndices[i], 1);
-          }
-          this.sortedOk += count;
-          this.combo += count;
-          this.maxCombo = Math.max(this.maxCombo, this.combo);
-          const pts = Math.round(count * 120 * (1 + Math.min(this.combo, 10) * 0.12));
-          this.score += pts;
-          bin.pulse = 1;
-          audio.playResolve(this.combo);
-          this.burst(bin.x, bin.y - 16, bin.lid, 14);
-          this.floats.push({
-            x: bin.x,
-            y: bin.y - 44,
-            text: `+${pts} pts (${count} trié${count > 1 ? 's' : ''})`,
-            color: '#34d399',
-            life: 1.1,
-            maxLife: 1.1,
-          });
-        } else if (bin.pulse <= 0) {
-          // Gently warn if standing on wrong bin with no matching items
-          bin.pulse = 0.8;
-          this.mistakes += 1;
-          this.combo = 0;
-          audio.playMiss();
-          const needed = WASTE_META[this.carried[0]].binLabel;
-          this.floats.push({
-            x: bin.x,
-            y: bin.y - 44,
-            text: `Mauvais bac ! → ${needed}`,
-            color: '#fb7185',
-            life: 1.15,
-            maxLife: 1.15,
-          });
-        }
-        break;
-      }
-    }
-  }
-
-  private updateParticles(dt: number) {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vx *= 0.92;
-      p.vy *= 0.92;
-    }
-    for (let i = this.floats.length - 1; i >= 0; i--) {
-      const f = this.floats[i];
-      f.life -= dt;
-      f.y -= 28 * dt;
-      if (f.life <= 0) this.floats.splice(i, 1);
-    }
-  }
-
-  public render(ctx: CanvasRenderingContext2D, viewW: number, viewH: number) {
-    ctx.fillStyle = '#0d1522';
-    ctx.fillRect(0, 0, viewW, viewH);
-
-    const scale = Math.min(viewW / this.W, viewH / this.H);
-    const offX = (viewW - this.W * scale) / 2;
-    const offY = (viewH - this.H * scale) / 2;
-
+  private drawWasteSprite(ctx: CanvasRenderingContext2D, kind: WasteKind, x: number, y: number, r: number, active: boolean) {
     ctx.save();
-    ctx.translate(offX, offY);
-    ctx.scale(scale, scale);
+    ctx.translate(x, y);
 
+    if (active) {
+      const pulse = 1 + Math.sin(this.clock * 9) * 0.08;
+      ctx.strokeStyle = kind === 'icpe' ? '#fb7185' : '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.25 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Crisp colored badge backing
+    const bgMap: Record<WasteKind, string> = {
+      plastique: '#facc15',
+      papier: '#3b82f6',
+      bio: '#b45309',
+      verre: '#10b981',
+      icpe: '#e11d48',
+    };
+    ctx.fillStyle = bgMap[kind];
     ctx.beginPath();
-    ctx.roundRect(0, 0, this.W, this.H, 12);
-    ctx.clip();
-
-    // Top railway track
-    ctx.fillStyle = '#1b2431';
-    ctx.fillRect(0, 0, this.W, 92);
-    ctx.fillStyle = '#334155';
-    for (let x = 8; x < this.W; x += 20) ctx.fillRect(x, 28, 8, 36);
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(0, 34, this.W, 3);
-    ctx.fillRect(0, 56, this.W, 3);
-
-    // Passing SNCF train with headlight beam & pantograph
-    const beam = ctx.createLinearGradient(this.trainX + 355, 44, this.trainX + 460, 44);
-    beam.addColorStop(0, 'rgba(254, 249, 195, 0.45)');
-    beam.addColorStop(1, 'rgba(254, 249, 195, 0)');
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(this.trainX + 352, 24);
-    ctx.lineTo(this.trainX + 460, 8);
-    ctx.lineTo(this.trainX + 460, 80);
-    ctx.lineTo(this.trainX + 352, 64);
-    ctx.closePath();
-    ctx.fill();
-
-    const tGrad = ctx.createLinearGradient(0, 18, 0, 70);
-    tGrad.addColorStop(0, '#2b4c7e');
-    tGrad.addColorStop(1, '#122642');
-    ctx.fillStyle = tGrad;
-    ctx.beginPath();
-    ctx.roundRect(this.trainX, 18, 360, 52, 16);
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
-    ctx.fillStyle = '#10b981';
-    ctx.fillRect(this.trainX + 16, 58, 328, 5);
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.beginPath();
-    ctx.roundRect(this.trainX + 18, 22, 324, 9, 4);
-    ctx.fill();
-    for (let wx = this.trainX + 26; wx < this.trainX + 320; wx += 34) {
-      ctx.fillStyle = '#0f172a';
+
+    // Distinct silhouette inside
+    ctx.fillStyle = '#ffffff';
+    if (kind === 'plastique') {
+      // Bottle
       ctx.beginPath();
-      ctx.roundRect(wx, 29, 22, 15, 3.5);
+      ctx.roundRect(-r * 0.28, -r * 0.45, r * 0.56, r * 0.95, 4);
       ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-r * 0.16, -r * 0.62, r * 0.32, r * 0.2);
+    } else if (kind === 'papier') {
+      // Folded newspaper
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.5, -r * 0.38, r, r * 0.76, 3);
+      ctx.fill();
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(-r * 0.34, -r * 0.16, r * 0.68, 3);
+      ctx.fillRect(-r * 0.34, r * 0.06, r * 0.48, 3);
+    } else if (kind === 'bio') {
+      // Apple with green leaf
       ctx.fillStyle = '#fef3c7';
       ctx.beginPath();
-      ctx.roundRect(wx + 2, 31, 18, 11, 2);
+      ctx.arc(0, r * 0.08, r * 0.42, 0, Math.PI * 2);
       ctx.fill();
-    }
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(this.trainX + 352, 32, 3.2, 0, Math.PI * 2);
-    ctx.arc(this.trainX + 352, 56, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Yellow platform edge with embossed tactile dots
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(0, 88, this.W, 7);
-    ctx.fillStyle = '#ca8a04';
-    for (let x = 8; x < this.W; x += 14) {
-      ctx.beginPath();
-      ctx.arc(x, 91.5, 1.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Warm Austerlitz limestone concourse + ambient occlusion + sunbeams
-    const bg = ctx.createLinearGradient(0, 95, 0, this.H);
-    bg.addColorStop(0, '#f4efe2');
-    bg.addColorStop(1, '#e1d7c2');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 95, this.W, this.H - 95);
-
-    const ao = ctx.createLinearGradient(0, 95, 0, 118);
-    ao.addColorStop(0, 'rgba(15, 23, 42, 0.2)');
-    ao.addColorStop(1, 'rgba(15, 23, 42, 0)');
-    ctx.fillStyle = ao;
-    ctx.fillRect(0, 95, this.W, 23);
-
-    // Subtle stone checkerboard + canopy diagonal light rays
-    for (let tx = 0; tx < this.W; tx += 48) {
-      for (let ty = 95; ty < this.H; ty += 48) {
-        if ((Math.floor(tx / 48) + Math.floor(ty / 48)) % 2 === 0) {
-          ctx.fillStyle = 'rgba(255, 253, 246, 0.34)';
-          ctx.fillRect(tx, ty, 48, 48);
-        }
-        ctx.strokeStyle = 'rgba(130, 114, 88, 0.13)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(tx, ty, 48, 48);
-      }
-    }
-
-    // Decorative corner potted trees framing the platform
-    for (const [tx, ty] of [
-      [34, 126],
-      [this.W - 34, 126],
-      [34, 344],
-      [this.W - 34, 344],
-    ]) {
-      ctx.fillStyle = 'rgba(15,23,42,0.18)';
-      ctx.beginPath();
-      ctx.ellipse(tx + 2, ty + 6, 15, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#15803d';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(tx, ty, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
       ctx.fillStyle = '#4ade80';
       ctx.beginPath();
-      ctx.arc(tx - 3, ty - 3, 6, 0, Math.PI * 2);
+      ctx.ellipse(r * 0.16, -r * 0.42, r * 0.26, r * 0.12, -0.4, 0, Math.PI * 2);
       ctx.fill();
-    }
-
-    // Sorting bin dock strip along bottom
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
-    ctx.fillRect(0, 368, this.W, this.H - 368);
-
-    // Guide highlight to matching bin(s) when carrying litter
-    for (const bin of this.bins) {
-      const hasMatch = this.carried.includes(bin.type);
-      const lift = bin.pulse * 5;
-
-      if (hasMatch) {
-        const pulse = 0.55 + Math.sin(this.clock * 8) * 0.35;
-        ctx.strokeStyle = bin.color;
-        ctx.lineWidth = 3.5;
-        ctx.globalAlpha = pulse;
-        ctx.beginPath();
-        ctx.arc(bin.x, bin.y, 54, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-
-        // Bouncing down arrow beacon above matching bin
-        const arrowY = bin.y - 54 + Math.sin(this.clock * 10) * 4;
-        ctx.fillStyle = bin.lid;
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(bin.x, arrowY + 12);
-        ctx.lineTo(bin.x - 10, arrowY);
-        ctx.lineTo(bin.x + 10, arrowY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Bin 2.5D shadow + body
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    } else if (kind === 'verre') {
+      // Green glass jar/bottle
+      ctx.fillStyle = '#ecfdf5';
       ctx.beginPath();
-      ctx.roundRect(bin.x - 42, bin.y - 20, 88, 56, 10);
+      ctx.roundRect(-r * 0.34, -r * 0.38, r * 0.68, r * 0.84, 6);
       ctx.fill();
-
-      ctx.fillStyle = bin.color;
+      ctx.fillStyle = '#059669';
+      ctx.fillRect(-r * 0.22, -r * 0.54, r * 0.44, r * 0.18);
+    } else {
+      // ICPE hazard exclamation triangle
+      ctx.fillStyle = '#fde047';
       ctx.beginPath();
-      ctx.roundRect(bin.x - 44, bin.y - 26 - lift, 88, 54, 10);
+      ctx.moveTo(0, -r * 0.54);
+      ctx.lineTo(r * 0.52, r * 0.42);
+      ctx.lineTo(-r * 0.52, r * 0.42);
+      ctx.closePath();
       ctx.fill();
-
-      ctx.fillStyle = bin.lid;
-      ctx.beginPath();
-      ctx.roundRect(bin.x - 48, bin.y - 34 - lift, 96, 16, 6);
-      ctx.fill();
-
       ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.roundRect(bin.x - 24, bin.y - 30 - lift, 48, 7, 3);
-      ctx.fill();
-
-      // Label plate
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.roundRect(bin.x - 54, bin.y + 32, 108, 20, 5);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 10.5px "Space Grotesk", sans-serif';
+      ctx.font = `900 ${Math.round(r * 0.8)}px "Space Grotesk", sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(bin.short.toUpperCase(), bin.x, bin.y + 45.5);
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, r * 0.08);
     }
 
-    // Litter items scattered on platform
-    for (const item of this.litter) {
-      const meta = WASTE_META[item.type];
-      ctx.save();
-      ctx.translate(item.x, item.y);
-      ctx.rotate(item.rot);
-
-      // Soft pulsing ring so litter stands out crisply
-      ctx.fillStyle = `${meta.color}28`;
-      ctx.beginPath();
-      ctx.arc(0, 0, 19, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Litter visual per category
-      ctx.fillStyle = meta.color;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.6;
-      if (item.type === 'plastique') {
-        ctx.beginPath();
-        ctx.roundRect(-6, -12, 12, 22, 4);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-3, -15, 6, 4);
-      } else if (item.type === 'papier') {
-        ctx.beginPath();
-        ctx.roundRect(-12, -9, 24, 18, 3);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#dbeafe';
-        ctx.fillRect(-8, -4, 16, 2.5);
-        ctx.fillRect(-8, 1, 12, 2.5);
-      } else if (item.type === 'bio') {
-        ctx.beginPath();
-        ctx.arc(0, 0, 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#22c55e';
-        ctx.beginPath();
-        ctx.ellipse(4, -10, 5, 2.5, -0.4, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.roundRect(-7, -11, 14, 21, 5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.fillRect(-3, -7, 3, 12);
-      }
-      ctx.restore();
-    }
-
-    // Tap waypoint + dotted guide line
-    if (this.tapTarget) {
-      ctx.save();
-      ctx.setLineDash([6, 6]);
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(this.px, this.py);
-      ctx.lineTo(this.tapTarget.x, this.tapTarget.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = '#10b981';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(this.tapTarget.x, this.tapTarget.y, 13, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Lilian + carried litter stack above head
-    drawMiniLilian(ctx, this.px, this.py, this.walk, this.facingX, this.dashTimer > 0, 'normal');
-
-    this.carried.forEach((type, idx) => {
-      const cy = this.py - 38 - idx * 14;
-      ctx.fillStyle = WASTE_META[type].color;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(this.px - 16, cy - 6, 32, 12, 6);
-      ctx.fill();
-      ctx.stroke();
-    });
-
-    this.renderEffects(ctx);
     ctx.restore();
   }
 
-  private renderEffects(ctx: CanvasRenderingContext2D) {
+  public render(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    this.lastW = w;
+    this.lastH = h;
+    ctx.save();
+
+    if (this.shakeTimer > 0) {
+      ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 5);
+    }
+
+    // 1. Bright Paris-Austerlitz sorting hall wall
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, '#132238');
+    bgGrad.addColorStop(0.54, '#1e3352');
+    bgGrad.addColorStop(0.55, '#0f172a');
+    bgGrad.addColorStop(1, '#09101d');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle arched verrière windows in upper hall
+    const archCount = Math.max(4, Math.floor(w / 140));
+    const archW = w / archCount;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < archCount; i++) {
+      ctx.beginPath();
+      ctx.arc(i * archW + archW / 2, h * 0.32, archW * 0.42, Math.PI, 0);
+      ctx.stroke();
+    }
+
+    // Lilian standing behind the conveyor belt cheering!
+    const beltY = h * 0.44;
+    const lilScale = Math.max(0.85, Math.min(1.25, h / 260));
+    drawLilianBust(ctx, w * 0.86, beltY - 26 * lilScale, lilScale, 'vest', this.cheerTimer);
+
+    // 2. Full-width Industrial Conveyor Belt
+    const beltH = Math.max(24, h * 0.11);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, beltY - beltH / 2, w, beltH);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, beltY - beltH / 2 + 4, w, beltH - 8);
+
+    // Animated conveyor slats moving left -> right
+    ctx.fillStyle = '#475569';
+    for (let rx = -44 + this.beltOffset; rx < w + 44; rx += 44) {
+      ctx.fillRect(rx, beltY - beltH / 2 + 5, 10, beltH - 10);
+    }
+
+    // Danger exit zone on right edge
+    const exitGrad = ctx.createLinearGradient(w - 90, 0, w, 0);
+    exitGrad.addColorStop(0, 'rgba(225, 29, 72, 0)');
+    exitGrad.addColorStop(1, 'rgba(225, 29, 72, 0.42)');
+    ctx.fillStyle = exitGrad;
+    ctx.fillRect(w - 90, beltY - beltH / 2, 90, beltH);
+
+    // 3. Draw Belt Items (frontmost highlighted!)
+    const activeIdx = this.getActiveItemIndex();
+    const itemR = Math.max(18, Math.min(28, h * 0.095));
+    this.items.forEach((it, idx) => {
+      const ix = this.itemScreenX(it.progress, w);
+      const iy = beltY - itemR * 0.65 + Math.sin(this.clock * 6 + it.bobPhase) * 2;
+      const isFront = idx === activeIdx;
+      this.drawWasteSprite(ctx, it.kind, ix, iy, itemR, isFront);
+
+      // Clear floating label on frontmost item or ICPE drum
+      if (isFront || it.kind === 'icpe') {
+        ctx.fillStyle = it.kind === 'icpe' ? '#e11d48' : 'rgba(9, 16, 29, 0.9)';
+        ctx.font = '800 11px "Space Grotesk", sans-serif';
+        const tw = ctx.measureText(it.label).width + 14;
+        ctx.beginPath();
+        ctx.roundRect(ix - tw / 2, iy - itemR - 22, tw, 18, 6);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(it.label, ix, iy - itemR - 13);
+      }
+    });
+
+    // Flying sorted items
+    for (const f of this.flying) {
+      const fx = f.fromX + (f.toX - f.fromX) * f.t;
+      const fy = f.fromY + (f.toY - f.fromY) * f.t - Math.sin(f.t * Math.PI) * 55;
+      this.drawWasteSprite(ctx, f.kind, fx, fy, itemR * (1 - f.t * 0.35), false);
+    }
+
+    // 4. Four GIANT Full-Width Touch Bin Buttons along the bottom (56%..100% height)
+    const binTop = h * 0.58;
+    const binH = h - binTop - 8;
+    const gap = 8;
+    const binW = (w - gap * 5) / 4;
+    const activeItem = activeIdx >= 0 ? this.items[activeIdx] : null;
+
+    SORT_BINS.forEach((bin, idx) => {
+      const bx = gap + idx * (binW + gap);
+      const pulse = this.binPulse[idx];
+      const lift = pulse * 6;
+      const isMatch = activeItem && activeItem.kind === bin.kind;
+
+      // Button shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath();
+      ctx.roundRect(bx, binTop + 4, binW, binH, 14);
+      ctx.fill();
+
+      // Main bin body
+      const grad = ctx.createLinearGradient(0, binTop - lift, 0, binTop + binH);
+      grad.addColorStop(0, bin.light);
+      grad.addColorStop(0.24, bin.color);
+      grad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(bx, binTop - lift, binW, binH, 14);
+      ctx.fill();
+
+      // Bright pulsing border on matching bin when combo < 2 (gentle visual guide)
+      ctx.strokeStyle = isMatch ? '#ffffff' : 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = isMatch ? 2.8 : 1.4;
+      ctx.stroke();
+
+      // Bin lid slot
+      ctx.fillStyle = 'rgba(9, 16, 29, 0.65)';
+      ctx.beginPath();
+      ctx.roundRect(bx + binW * 0.25, binTop + 8 - lift, binW * 0.5, 7, 3.5);
+      ctx.fill();
+
+      // Bold bin title
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 ${Math.max(12, Math.min(16, Math.round(binW * 0.095)))}px "Space Grotesk", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(bin.title, bx + binW / 2, binTop + binH * 0.54 - lift);
+
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+      ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(bin.sub, bx + binW / 2, binTop + binH * 0.78 - lift);
+    });
+
+    // Particles & floating texts
     for (const p of this.particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
@@ -893,102 +770,80 @@ export class WasteSortGame implements MiniGameController {
     ctx.globalAlpha = 1;
     for (const f of this.floats) {
       ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.5);
-      ctx.font = '800 13px "Space Grotesk", sans-serif';
+      ctx.font = '800 13.5px "Space Grotesk", sans-serif';
       ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(11, 18, 30, 0.9)';
+      ctx.strokeStyle = 'rgba(9, 16, 29, 0.92)';
       ctx.lineWidth = 3.5;
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, f.x, f.y);
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   public getHud(): MiniGameHud {
     const total = this.sortedOk + this.mistakes;
     const valo = total > 0 ? Math.min(99, Math.round((this.sortedOk / total) * 100)) : 100;
     const rank: 'S' | 'A' | 'B' | 'C' =
-      this.score >= 3200 ? 'S' : this.score >= 2100 ? 'A' : this.score >= 1200 ? 'B' : 'C';
+      this.score >= 3400 ? 'S' : this.score >= 2200 ? 'A' : this.score >= 1200 ? 'B' : 'C';
 
+    const hasIcpe = this.items.some((i) => i.kind === 'icpe');
     return {
       gameId: 'waste_sort',
-      title: 'Tri Express · Quais Austerlitz',
+      title: 'Tri Express · Tapis Austerlitz',
       score: this.score,
       highScore: Math.max(this.score, this.highScore),
       combo: this.combo,
       timeLeft: this.timeLeft,
       primaryLabel: 'Triés',
       primaryValue: `${this.sortedOk}`,
-      secondaryLabel: 'Sac',
-      secondaryValue: `${this.carried.length}/${this.maxCarry}`,
-      prompt:
-        this.carried.length >= this.maxCarry
-          ? 'Sac plein ! Déposez dans les bacs de couleur en bas'
-          : 'Ramassez les détritus au sol et triez-les dans le bon bac',
-      dashReadyRatio: this.dashCd <= 0 ? 1 : 1 - this.dashCd / 1.6,
-      actionLabel: 'Trier',
+      secondaryLabel: 'Valo',
+      secondaryValue: `${valo}%`,
+      prompt: hasIcpe
+        ? 'ALERTE ICPE : touchez directement le bidon rouge !'
+        : 'Touchez le bon bac en bas pour trier le déchet encerclé',
       finished: this.finished,
       rank,
       summaryLines: [
-        { label: 'Détritus triés', value: `${this.sortedOk}` },
-        { label: 'Précision du tri', value: `${valo} %` },
+        { label: 'Déchets valorisés', value: `${this.sortedOk}` },
+        { label: 'Taux de valorisation', value: `${valo} %` },
+        { label: 'Bidons ICPE neutralisés', value: `${this.icpeFixed}` },
         { label: 'Combo maximum', value: `×${this.maxCombo}` },
-        { label: 'Erreurs de bac', value: `${this.mistakes}` },
       ],
     };
   }
 }
 
 /* ============================================================================
-   GAME 2: RUCHES & MIEL — CHERCHER DU MIEL DANS LES RUCHES BIODIVERSITÉ
+   GAME 2: RUCHES & MIEL — VOL ÉCO-ABEILLE (ONE-TOUCH SIDE-SCROLLER)
    ============================================================================ */
-interface Beehive {
-  id: number;
+interface SkyCollectible {
   x: number;
-  y: number;
-  honey: number; // 0..100
-  ready: boolean;
-  pulse: number;
+  yFrac: number; // 0.14..0.84
+  kind: 'pollen' | 'honey_jar' | 'water_shield';
+  bob: number;
+  taken: boolean;
 }
 
-interface BeeSwarm {
+interface SkyHazard {
   x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  calmedUntil: number;
+  yFrac: number;
+  kind: 'smog' | 'pigeon';
+  r: number;
   phase: number;
-}
-
-interface FlowerPatch {
-  x: number;
-  y: number;
-  health: number; // 0..100
+  hit: boolean;
 }
 
 export class HoneyHiveGame implements MiniGameController {
-  private readonly W = 960;
-  private readonly H = 480;
+  private beeYFrac = 0.5;
+  private beeVy = 0; // in fraction of height per sec
+  private holding = false;
+  private shieldTimer = 0;
+  private invulnTimer = 0;
 
-  private keys = new Set<string>();
-  private joy = { x: 0, y: 0 };
-  private px = 170;
-  private py = 240;
-  private facingX = 1;
-  private walk = 0;
-  private dashTimer = 0;
-  private dashCd = 0;
-  private smokeTimer = 0;
-  private smokeCd = 0;
-  private hurtCd = 0;
-  private tapTarget: { x: number; y: number } | null = null;
-
-  private carriedHoney = 0;
-  private readonly maxHoney = 3;
-  private jarsDelivered = 0;
-  private hives: Beehive[] = [];
-  private swarms: BeeSwarm[] = [];
-  private flowers: FlowerPatch[] = [];
+  private collectibles: SkyCollectible[] = [];
+  private hazards: SkyHazard[] = [];
   private particles: Pt[] = [];
   private floats: FloatMsg[] = [];
 
@@ -996,179 +851,121 @@ export class HoneyHiveGame implements MiniGameController {
   private highScore = loadMiniHighScore('honey_hives');
   private combo = 0;
   private maxCombo = 0;
-  private swarmsCalmed = 0;
-  private timeLeft = 75;
+  private honeyCount = 0;
+  private flowersCount = 0;
+  private timeLeft = 65;
+  private scrollX = 0;
+  private spawnColTimer = 0.4;
+  private spawnHazTimer = 1.6;
   private clock = 0;
+  private shakeTimer = 0;
   private finished = false;
-
-  private readonly standX = 105;
-  private readonly standY = 240;
+  private lastW = 844;
+  private lastH = 300;
 
   constructor() {
     this.restart();
   }
 
   public restart() {
-    this.px = 200;
-    this.py = 240;
-    this.tapTarget = null;
-    this.carriedHoney = 0;
-    this.jarsDelivered = 0;
+    this.beeYFrac = 0.5;
+    this.beeVy = 0;
+    this.holding = false;
+    this.shieldTimer = 0;
+    this.invulnTimer = 0;
+    this.collectibles = [];
+    this.hazards = [];
+    this.particles = [];
+    this.floats = [];
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
-    this.swarmsCalmed = 0;
-    this.timeLeft = 75;
-    this.dashTimer = 0;
-    this.dashCd = 0;
-    this.smokeTimer = 0;
-    this.smokeCd = 0;
-    this.hurtCd = 0;
+    this.honeyCount = 0;
+    this.flowersCount = 0;
+    this.timeLeft = 65;
+    this.scrollX = 0;
+    this.spawnColTimer = 0.3;
+    this.spawnHazTimer = 1.8;
+    this.clock = 0;
+    this.shakeTimer = 0;
     this.finished = false;
-    this.particles = [];
-    this.floats = [];
 
-    this.hives = [
-      { id: 1, x: 380, y: 125, honey: 88, ready: false, pulse: 0 },
-      { id: 2, x: 640, y: 115, honey: 45, ready: false, pulse: 0 },
-      { id: 3, x: 850, y: 215, honey: 95, ready: false, pulse: 0 },
-      { id: 4, x: 650, y: 365, honey: 62, ready: false, pulse: 0 },
-      { id: 5, x: 390, y: 365, honey: 30, ready: false, pulse: 0 },
-    ];
-
-    this.flowers = [
-      { x: 515, y: 240, health: 90 },
-      { x: 770, y: 355, health: 80 },
-    ];
-
-    this.swarms = [
-      { x: 540, y: 155, vx: 68, vy: 52, calmedUntil: 0, phase: 0 },
-      { x: 740, y: 295, vx: -62, vy: 58, calmedUntil: 0, phase: 2.3 },
-    ];
-
-    audio.playBloom();
+    // Seed welcoming pollen arc
+    this.spawnPollenArc(this.lastW * 0.65);
+    audio.playStationJingle();
   }
 
   public setKey(code: string, down: boolean) {
-    if (down) this.keys.add(code);
-    else this.keys.delete(code);
+    if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW' || code === 'KeyZ') {
+      this.holding = down;
+    }
   }
-  public clearKeys() {
-    this.keys.clear();
-    this.joy = { x: 0, y: 0 };
-  }
-  public setJoystick(dx: number, dy: number) {
-    this.joy = { x: dx, y: dy };
-    if (Math.hypot(dx, dy) > 0.1) this.tapTarget = null;
-  }
-  public triggerDash() {
-    if (this.finished || this.dashCd > 0) return;
-    this.dashTimer = 0.22;
-    this.dashCd = 1.65;
-    audio.playDash();
-  }
-  public triggerAction() {
-    if (this.finished || this.smokeCd > 0) return;
-    // Gentle beekeeper smoker puff: calms nearby bee swarms & waters nearby flowers!
-    this.smokeTimer = 0.45;
-    this.smokeCd = 2.4;
-    audio.playSensitize();
 
-    for (let i = 0; i < 16; i++) {
-      const a = (Math.PI * 2 * i) / 16;
-      this.particles.push({
-        x: this.px,
-        y: this.py,
-        vx: Math.cos(a) * 125,
-        vy: Math.sin(a) * 125,
-        size: 8 + Math.random() * 6,
-        color: '#f8fafc',
-        life: 0.55,
-        maxLife: 0.55,
+  public clearKeys() {
+    this.holding = false;
+  }
+
+  public pointerDown() {
+    if (!this.finished) this.holding = true;
+  }
+
+  public pointerMove() {
+    // holding state already active
+  }
+
+  public pointerUp() {
+    this.holding = false;
+  }
+
+  private spawnPollenArc(startX: number) {
+    const baseY = 0.24 + Math.random() * 0.48;
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const yFrac = Math.max(0.15, Math.min(0.84, baseY + Math.sin(i * 0.85) * 0.12));
+      this.collectibles.push({
+        x: startX + i * 54,
+        yFrac,
+        kind: i === count - 1 && Math.random() < 0.45 ? 'honey_jar' : 'pollen',
+        bob: i * 0.7,
+        taken: false,
       });
     }
-
-    for (const sw of this.swarms) {
-      if (Math.hypot(this.px - sw.x, this.py - sw.y) <= 165) {
-        sw.calmedUntil = this.clock + 5.5;
-        this.swarmsCalmed += 1;
-        this.score += 75;
-        this.floats.push({
-          x: sw.x,
-          y: sw.y - 22,
-          text: 'Essaim apaisé ! +75',
-          color: '#fef08a',
-          life: 1.0,
-          maxLife: 1.0,
-        });
-      }
-    }
-
-    for (const fl of this.flowers) {
-      if (Math.hypot(this.px - fl.x, this.py - fl.y) <= 130) {
-        fl.health = 100;
-        this.floats.push({
-          x: fl.x,
-          y: fl.y - 24,
-          text: 'Fleurs arrosées !',
-          color: '#4ade80',
-          life: 1.0,
-          maxLife: 1.0,
-        });
-      }
+    if (Math.random() < 0.16 && this.shieldTimer <= 0) {
+      this.collectibles.push({
+        x: startX + count * 54 + 40,
+        yFrac: 0.25 + Math.random() * 0.5,
+        kind: 'water_shield',
+        bob: 0,
+        taken: false,
+      });
     }
   }
 
-  public tap(localX: number, localY: number, viewW: number, viewH: number) {
-    if (this.finished) return;
-    const scale = Math.min(viewW / this.W, viewH / this.H);
-    const offX = (viewW - this.W * scale) / 2;
-    const offY = (viewH - this.H * scale) / 2;
-    let wx = Math.max(40, Math.min(this.W - 40, (localX - offX) / scale));
-    let wy = Math.max(46, Math.min(this.H - 42, (localY - offY) / scale));
-
-    // Snap generously to tapped hive, flower bed, or Stand Miel
-    let bestD = 72;
-    for (const h of this.hives) {
-      const d = Math.hypot(wx - h.x, wy - h.y);
-      if (d < bestD) {
-        bestD = d;
-        wx = h.x;
-        wy = h.y;
-      }
-    }
-    for (const fl of this.flowers) {
-      const d = Math.hypot(wx - fl.x, wy - fl.y);
-      if (d < bestD) {
-        bestD = d;
-        wx = fl.x;
-        wy = fl.y;
-      }
-    }
-    if (Math.hypot(wx - this.standX, wy - this.standY) < bestD) {
-      wx = this.standX;
-      wy = this.standY;
-    }
-
-    this.tapTarget = { x: wx, y: wy };
-    if (Math.hypot(wx - this.px, wy - this.py) > 240 && this.dashCd <= 0) {
-      this.triggerDash();
-    }
+  private spawnHazard(x: number) {
+    const kind: 'smog' | 'pigeon' = Math.random() < 0.62 ? 'smog' : 'pigeon';
+    this.hazards.push({
+      x,
+      yFrac: 0.18 + Math.random() * 0.64,
+      kind,
+      r: kind === 'smog' ? 24 : 18,
+      phase: Math.random() * Math.PI * 2,
+      hit: false,
+    });
   }
 
-  private burst(x: number, y: number, color: string, count = 12) {
+  private burst(x: number, y: number, color: string, count: number) {
     for (let i = 0; i < count; i++) {
-      const a = (Math.PI * 2 * i) / count + Math.random() * 0.3;
-      const spd = 45 + Math.random() * 105;
+      const a = (Math.PI * 2 * i) / count;
+      const spd = 45 + Math.random() * 110;
       this.particles.push({
         x,
         y,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
-        size: 4 + Math.random() * 3,
+        size: 3 + Math.random() * 3.5,
         color,
-        life: 0.5,
-        maxLife: 0.5,
+        life: 0.45,
+        maxLife: 0.45,
       });
     }
   }
@@ -1176,8 +973,10 @@ export class HoneyHiveGame implements MiniGameController {
   public update(dt: number) {
     const cdt = Math.min(dt, 0.05);
     this.clock += cdt;
+    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - cdt);
+    if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - cdt);
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - cdt);
 
-    // Particles & floats
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= cdt;
@@ -1187,13 +986,11 @@ export class HoneyHiveGame implements MiniGameController {
       }
       p.x += p.vx * cdt;
       p.y += p.vy * cdt;
-      p.vx *= 0.93;
-      p.vy *= 0.93;
     }
     for (let i = this.floats.length - 1; i >= 0; i--) {
       const f = this.floats[i];
       f.life -= cdt;
-      f.y -= 26 * cdt;
+      f.y -= 32 * cdt;
       if (f.life <= 0) this.floats.splice(i, 1);
     }
 
@@ -1206,399 +1003,311 @@ export class HoneyHiveGame implements MiniGameController {
         this.highScore = Math.floor(this.score);
         saveMiniHighScore('honey_hives', this.highScore);
       }
-      audio.playBloom();
+      audio.playUnlockErt();
       return;
     }
 
-    if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - cdt);
-    if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - cdt);
-    if (this.smokeTimer > 0) this.smokeTimer = Math.max(0, this.smokeTimer - cdt);
-    if (this.smokeCd > 0) this.smokeCd = Math.max(0, this.smokeCd - cdt);
-    if (this.hurtCd > 0) this.hurtCd = Math.max(0, this.hurtCd - cdt);
-
-    // Move Lilian
-    let dx = 0;
-    let dy = 0;
-    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA') || this.keys.has('KeyQ')) dx -= 1;
-    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) dx += 1;
-    if (this.keys.has('ArrowUp') || this.keys.has('KeyW') || this.keys.has('KeyZ')) dy -= 1;
-    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) dy += 1;
-
-    if (dx !== 0 || dy !== 0) {
-      this.tapTarget = null;
-      const len = Math.hypot(dx, dy);
-      dx /= len;
-      dy /= len;
-    } else if (Math.hypot(this.joy.x, this.joy.y) > 0.1) {
-      dx = this.joy.x;
-      dy = this.joy.y;
-    } else if (this.tapTarget) {
-      const tx = this.tapTarget.x - this.px;
-      const ty = this.tapTarget.y - this.py;
-      const d = Math.hypot(tx, ty);
-      if (d > 10) {
-        dx = tx / d;
-        dy = ty / d;
-      } else {
-        this.tapTarget = null;
-      }
+    // Jetpack-style smooth vertical physics (super forgiving & fun!)
+    const accel = this.holding ? -2.65 : 2.15;
+    this.beeVy = Math.max(-0.92, Math.min(0.88, this.beeVy + accel * cdt));
+    this.beeYFrac += this.beeVy * cdt;
+    if (this.beeYFrac < 0.11) {
+      this.beeYFrac = 0.11;
+      this.beeVy = 0;
+    } else if (this.beeYFrac > 0.87) {
+      this.beeYFrac = 0.87;
+      this.beeVy = 0;
     }
 
-    const spd = 265 * (this.dashTimer > 0 ? 2.0 : 1);
-    this.px = Math.max(40, Math.min(this.W - 40, this.px + dx * spd * cdt));
-    this.py = Math.max(44, Math.min(this.H - 42, this.py + dy * spd * cdt));
-    if (Math.hypot(dx, dy) > 0.1) {
-      this.facingX = dx >= 0 ? 1 : -1;
-      this.walk += cdt * (this.dashTimer > 0 ? 17 : 11);
-    }
+    const speed = 250 + (65 - this.timeLeft) * 2.2;
+    this.scrollX += speed * cdt;
 
-    // Flower beds nourish hive honey speed
-    let flowerAvg = 0;
-    for (const fl of this.flowers) {
-      fl.health = Math.max(25, fl.health - cdt * 2.2);
-      if (Math.hypot(this.px - fl.x, this.py - fl.y) < 58 && fl.health < 95) {
-        fl.health = Math.min(100, fl.health + cdt * 55);
-      }
-      flowerAvg += fl.health;
-    }
-    const productionMult = 0.65 + (flowerAvg / (this.flowers.length * 100)) * 0.9;
-
-    // Update hives & harvest ready honey
-    for (const hive of this.hives) {
-      if (hive.pulse > 0) hive.pulse = Math.max(0, hive.pulse - cdt * 2.5);
-      if (!hive.ready) {
-        hive.honey = Math.min(100, hive.honey + cdt * 11.5 * productionMult);
-        if (hive.honey >= 100) {
-          hive.ready = true;
-          hive.pulse = 1;
-        }
-      }
-      if (
-        hive.ready &&
-        this.carriedHoney < this.maxHoney &&
-        Math.hypot(this.px - hive.x, this.py - hive.y) <= 56
-      ) {
-        hive.ready = false;
-        hive.honey = 0;
-        hive.pulse = 1;
-        this.carriedHoney += 1;
-        audio.playActionTick();
-        this.burst(hive.x, hive.y - 8, '#f59e0b', 12);
-        this.floats.push({
-          x: hive.x,
-          y: hive.y - 36,
-          text: `Miel récolté (${this.carriedHoney}/${this.maxHoney})`,
-          color: '#fbbf24',
-          life: 1.0,
-          maxLife: 1.0,
-        });
-      }
-    }
-
-    // Deliver honey at Stand Miel d'Austerlitz
-    if (
-      this.carriedHoney > 0 &&
-      Math.hypot(this.px - this.standX, this.py - this.standY) <= 72
-    ) {
-      const count = this.carriedHoney;
-      this.carriedHoney = 0;
-      this.jarsDelivered += count;
-      this.combo += count;
-      this.maxCombo = Math.max(this.maxCombo, this.combo);
-      const batchBonus = count === 3 ? 1.5 : count === 2 ? 1.25 : 1.0;
-      const pts = Math.round(count * 180 * batchBonus);
-      this.score += pts;
-      audio.playBloom();
-      this.burst(this.standX, this.standY, '#facc15', 18);
-      this.floats.push({
-        x: this.standX + 20,
-        y: this.standY - 40,
-        text: `+${pts} pts · ${count} pot${count > 1 ? 's' : ''} !`,
-        color: '#fde047',
-        life: 1.2,
-        maxLife: 1.2,
+    // Gentle pollen trail when flying upward
+    const beeX = this.lastW * 0.22;
+    const beeY = this.beeYFrac * this.lastH;
+    if (this.holding && Math.random() < 0.45) {
+      this.particles.push({
+        x: beeX - 16,
+        y: beeY + 4,
+        vx: -90 - Math.random() * 40,
+        vy: 30 + Math.random() * 35,
+        size: 3.2,
+        color: this.shieldTimer > 0 ? '#38bdf8' : '#fde047',
+        life: 0.28,
+        maxLife: 0.28,
       });
     }
 
-    // Update bee swarms
-    for (const sw of this.swarms) {
-      sw.phase += cdt * 7;
-      const calmed = this.clock < sw.calmedUntil;
-      const speedMult = calmed ? 0.25 : 1.0;
-      sw.x += sw.vx * speedMult * cdt;
-      sw.y += sw.vy * speedMult * cdt;
-
-      if (sw.x < 250 || sw.x > this.W - 50) sw.vx *= -1;
-      if (sw.y < 60 || sw.y > this.H - 60) sw.vy *= -1;
-
-      if (
-        !calmed &&
-        this.hurtCd <= 0 &&
-        this.dashTimer <= 0 &&
-        Math.hypot(this.px - sw.x, this.py - sw.y) <= 34
-      ) {
-        this.hurtCd = 1.4;
-        this.combo = 0;
-        audio.playMiss();
-        if (this.carriedHoney > 0) {
-          this.carriedHoney -= 1;
-          this.floats.push({
-            x: this.px,
-            y: this.py - 32,
-            text: 'Bzz ! -1 miel (Enfumoir = Action)',
-            color: '#fb7185',
-            life: 1.2,
-            maxLife: 1.2,
-          });
+    // Collectibles
+    for (let i = this.collectibles.length - 1; i >= 0; i--) {
+      const c = this.collectibles[i];
+      c.x -= speed * cdt;
+      if (c.x < -50 || c.taken) {
+        this.collectibles.splice(i, 1);
+        continue;
+      }
+      const cy = c.yFrac * this.lastH + Math.sin(this.clock * 4 + c.bob) * 6;
+      if (Math.hypot(beeX - c.x, beeY - cy) < 34) {
+        c.taken = true;
+        if (c.kind === 'water_shield') {
+          this.shieldTimer = 6.0;
+          this.score += 150;
+          audio.playSensitize();
+          this.burst(c.x, cy, '#38bdf8', 14);
+          this.floats.push({ x: c.x, y: cy - 16, text: 'Bouclier Eau 6s !', color: '#7dd3fc', life: 1.0, maxLife: 1.0 });
+        } else if (c.kind === 'honey_jar') {
+          this.honeyCount += 1;
+          this.combo += 1;
+          this.maxCombo = Math.max(this.maxCombo, this.combo);
+          const pts = 200 + Math.min(this.combo, 8) * 25;
+          this.score += pts;
+          audio.playResolve(this.combo);
+          this.burst(c.x, cy, '#f59e0b', 14);
+          this.floats.push({ x: c.x, y: cy - 16, text: `MIEL +${pts}`, color: '#fde047', life: 0.9, maxLife: 0.9 });
         } else {
-          this.floats.push({
-            x: this.px,
-            y: this.py - 32,
-            text: 'Abeilles agitées !',
-            color: '#fb7185',
-            life: 1.0,
-            maxLife: 1.0,
-          });
+          this.flowersCount += 1;
+          this.combo += 1;
+          this.maxCombo = Math.max(this.maxCombo, this.combo);
+          const pts = 65 + Math.min(this.combo, 10) * 8;
+          this.score += pts;
+          audio.playActionTick();
+          this.burst(c.x, cy, '#fde047', 8);
         }
       }
     }
+
+    // Hazards
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const hz = this.hazards[i];
+      hz.x -= (speed * (hz.kind === 'pigeon' ? 1.28 : 1.0)) * cdt;
+      if (hz.x < -70) {
+        this.hazards.splice(i, 1);
+        continue;
+      }
+      const hy = hz.yFrac * this.lastH + Math.sin(this.clock * 3.5 + hz.phase) * 8;
+      if (!hz.hit && Math.hypot(beeX - hz.x, beeY - hy) < hz.r + 14) {
+        hz.hit = true;
+        if (this.shieldTimer > 0) {
+          this.shieldTimer = 0;
+          this.invulnTimer = 0.8;
+          this.score += 120;
+          audio.playResolve(3);
+          this.burst(hz.x, hy, '#38bdf8', 16);
+          this.floats.push({ x: hz.x, y: hy - 18, text: 'Nuage dissipé ! +120', color: '#7dd3fc', life: 0.9, maxLife: 0.9 });
+          this.hazards.splice(i, 1);
+        } else if (this.invulnTimer <= 0) {
+          this.invulnTimer = 1.25;
+          this.combo = 0;
+          this.score = Math.max(0, this.score - 80);
+          this.shakeTimer = 0.25;
+          audio.playMiss();
+          this.burst(beeX, beeY, '#94a3b8', 14);
+          this.floats.push({ x: beeX, y: beeY - 22, text: 'Smog ! -80', color: '#fda4af', life: 0.9, maxLife: 0.9 });
+        }
+      }
+    }
+
+    // Spawners
+    this.spawnColTimer -= cdt;
+    if (this.spawnColTimer <= 0) {
+      this.spawnPollenArc(this.lastW + 60);
+      this.spawnColTimer = 1.55;
+    }
+    this.spawnHazTimer -= cdt;
+    if (this.spawnHazTimer <= 0) {
+      this.spawnHazard(this.lastW + 70);
+      this.spawnHazTimer = Math.max(0.85, 1.85 - (65 - this.timeLeft) * 0.015);
+    }
   }
 
-  public render(ctx: CanvasRenderingContext2D, viewW: number, viewH: number) {
-    ctx.fillStyle = '#0c1a14';
-    ctx.fillRect(0, 0, viewW, viewH);
-
-    const scale = Math.min(viewW / this.W, viewH / this.H);
-    const offX = (viewW - this.W * scale) / 2;
-    const offY = (viewH - this.H * scale) / 2;
-
+  public render(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    this.lastW = w;
+    this.lastH = h;
     ctx.save();
-    ctx.translate(offX, offY);
-    ctx.scale(scale, scale);
+    if (this.shakeTimer > 0) {
+      ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 5);
+    }
 
-    ctx.beginPath();
-    ctx.roundRect(0, 0, this.W, this.H, 12);
-    ctx.clip();
+    // 1. Golden morning Parisian sky over Paris-Austerlitz
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+    skyGrad.addColorStop(0, '#0ea5e9');
+    skyGrad.addColorStop(0.55, '#7dd3fc');
+    skyGrad.addColorStop(0.85, '#fef3c7');
+    skyGrad.addColorStop(1, '#15803d');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, h);
 
-    // Lush Paris-Austerlitz rooftop botanical meadow
-    const grass = ctx.createLinearGradient(0, 0, this.W, this.H);
-    grass.addColorStop(0, '#bbf7d0');
-    grass.addColorStop(0.45, '#86efac');
-    grass.addColorStop(1, '#4ade80');
-    ctx.fillStyle = grass;
-    ctx.fillRect(0, 0, this.W, this.H);
-
-    // Subtle darker sunlit clover patches for rich organic ground texture
-    ctx.fillStyle = 'rgba(21, 128, 61, 0.11)';
-    for (let i = 0; i < 16; i++) {
-      const gx = 240 + ((i * 137) % (this.W - 280));
-      const gy = 36 + ((i * 89) % (this.H - 72));
+    // Parallax Haussmann rooftops & glass verrière arches
+    const bgShift = (this.scrollX * 0.22) % 240;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+    for (let bx = -240 - bgShift; bx < w + 240; bx += 240) {
+      ctx.fillRect(bx, h * 0.62, 110, h * 0.38);
       ctx.beginPath();
-      ctx.ellipse(gx, gy, 42 + (i % 3) * 14, 24 + (i % 2) * 10, (i % 4) * 0.4, 0, Math.PI * 2);
+      ctx.arc(bx + 175, h * 0.85, 58, Math.PI, 0);
       ctx.fill();
     }
 
-    // Paris-Austerlitz glass canopy arch silhouette peeking along upper rooftop border
-    ctx.strokeStyle = 'rgba(20, 44, 54, 0.16)';
-    ctx.lineWidth = 4;
-    for (let ax = 280; ax < this.W; ax += 180) {
+    // Scrolling rooftop flowerbed strip along bottom
+    const fgShift = (this.scrollX * 0.7) % 90;
+    ctx.fillStyle = '#166534';
+    ctx.fillRect(0, h * 0.88, w, h * 0.12);
+    for (let fx = -90 - fgShift; fx < w + 90; fx += 90) {
+      ctx.fillStyle = '#22c55e';
       ctx.beginPath();
-      ctx.arc(ax, 12, 74, 0, Math.PI);
-      ctx.stroke();
-    }
-
-    // Wooden rooftop cedar terrace deck on left (Stand Miel d'Austerlitz)
-    const deckGrad = ctx.createLinearGradient(0, 0, 210, 0);
-    deckGrad.addColorStop(0, '#c89f6e');
-    deckGrad.addColorStop(1, '#dfb98a');
-    ctx.fillStyle = deckGrad;
-    ctx.fillRect(0, 0, 210, this.H);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
-    ctx.fillRect(210, 0, 8, this.H);
-    ctx.strokeStyle = 'rgba(120, 72, 24, 0.24)';
-    ctx.lineWidth = 1.5;
-    for (let y = 0; y < this.H; y += 24) {
+      ctx.arc(fx + 30, h * 0.89, 18, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(210, y);
-      ctx.stroke();
-    }
-
-    // Decorative stepping stones across garden
-    ctx.fillStyle = 'rgba(241, 245, 249, 0.55)';
-    for (let sx = 245; sx < 840; sx += 75) {
-      ctx.beginPath();
-      ctx.ellipse(sx, 240 + Math.sin(sx * 0.03) * 18, 20, 12, 0.1, 0, Math.PI * 2);
+      ctx.arc(fx + 26, h * 0.86, 4, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Flower beds
-    for (const fl of this.flowers) {
-      ctx.fillStyle = '#5c4028';
-      ctx.beginPath();
-      ctx.ellipse(fl.x, fl.y, 48, 30, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const ratio = fl.health / 100;
-      for (let i = 0; i < 8; i++) {
-        const a = (Math.PI * 2 * i) / 8;
-        const fx = fl.x + Math.cos(a) * 26;
-        const fy = fl.y + Math.sin(a) * 15;
-        ctx.fillStyle = '#15803d';
-        ctx.beginPath();
-        ctx.arc(fx, fy, 7 + ratio * 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = i % 3 === 0 ? '#fde047' : i % 3 === 1 ? '#fb7185' : '#c084fc';
-        ctx.beginPath();
-        ctx.arc(fx, fy, 3.5 * ratio + 1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    // Small Lilian cheering from bottom-left rooftop garden
+    drawLilianBust(ctx, 44, h - 22, 0.78, 'beekeeper', this.combo > 2 ? (this.clock * 2) % 1 : 0);
 
-    // Stand Miel d'Austerlitz (left)
-    const standGlow = this.carriedHoney > 0;
-    if (standGlow) {
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(this.standX, this.standY, 64 + Math.sin(this.clock * 7) * 4, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
-    ctx.beginPath();
-    ctx.roundRect(this.standX - 54, this.standY - 40, 112, 90, 12);
-    ctx.fill();
-    ctx.fillStyle = '#78350f';
-    ctx.beginPath();
-    ctx.roundRect(this.standX - 56, this.standY - 44, 112, 88, 12);
-    ctx.fill();
-    ctx.fillStyle = '#fef3c7';
-    ctx.beginPath();
-    ctx.roundRect(this.standX - 48, this.standY - 34, 96, 52, 8);
-    ctx.fill();
-    // Honey jars on counter
-    for (let j = 0; j < 3; j++) {
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath();
-      ctx.roundRect(this.standX - 34 + j * 26, this.standY - 22, 16, 22, 4);
-      ctx.fill();
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(this.standX - 35 + j * 26, this.standY - 25, 18, 5);
-    }
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.roundRect(this.standX - 56, this.standY + 46, 112, 20, 5);
-    ctx.fill();
-    ctx.fillStyle = '#fde047';
-    ctx.font = '700 10px "Space Grotesk", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('STAND MIEL GARE', this.standX, this.standY + 59.5);
-
-    // 5 Wooden Beehives
-    for (const hive of this.hives) {
-      const bounce = hive.ready ? Math.sin(this.clock * 8) * 3 : 0;
-
-      // Glow aura when honey ready!
-      if (hive.ready) {
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.34)';
-        ctx.beginPath();
-        ctx.arc(hive.x, hive.y, 44 + Math.sin(this.clock * 6) * 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Hive shadow
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
-      ctx.beginPath();
-      ctx.ellipse(hive.x, hive.y + 24, 30, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Stacked wooden beehive boxes
-      ctx.fillStyle = '#d97706';
-      ctx.beginPath();
-      ctx.roundRect(hive.x - 24, hive.y - 18 + bounce, 48, 38, 6);
-      ctx.fill();
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(hive.x - 24, hive.y - 6 + bounce, 48, 5);
-      ctx.fillRect(hive.x - 24, hive.y + 6 + bounce, 48, 5);
-
-      // Sloped green eco roof
-      ctx.fillStyle = '#15803d';
-      ctx.beginPath();
-      ctx.roundRect(hive.x - 28, hive.y - 26 + bounce, 56, 12, 4);
-      ctx.fill();
-
-      // Entrance slit
-      ctx.fillStyle = '#451a03';
-      ctx.fillRect(hive.x - 10, hive.y + 14 + bounce, 20, 4);
-
-      // Honey fill bar above hive
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.roundRect(hive.x - 26, hive.y - 40, 52, 9, 4);
-      ctx.fill();
-      ctx.fillStyle = hive.ready ? '#fde047' : '#f59e0b';
-      ctx.beginPath();
-      ctx.roundRect(hive.x - 24, hive.y - 38, 48 * (hive.honey / 100), 5, 2.5);
-      ctx.fill();
-
-      if (hive.ready) {
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.roundRect(hive.x - 32, hive.y - 59, 64, 16, 6);
-        ctx.fill();
-        ctx.fillStyle = '#fde047';
-        ctx.font = '800 9.5px "Space Grotesk", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('MIEL PRÊT !', hive.x, hive.y - 47.5);
-      }
-    }
-
-    // Bee swarms (agitated vs calmed)
-    for (const sw of this.swarms) {
-      const calmed = this.clock < sw.calmedUntil;
+    // 2. Collectibles (Pollen flowers, Honey Jars, Water Shield)
+    for (const c of this.collectibles) {
+      const cy = c.yFrac * h + Math.sin(this.clock * 4 + c.bob) * 6;
       ctx.save();
-      ctx.translate(sw.x, sw.y);
-      ctx.fillStyle = calmed ? 'rgba(226, 232, 240, 0.35)' : 'rgba(239, 68, 68, 0.22)';
-      ctx.beginPath();
-      ctx.arc(0, 0, 26, 0, Math.PI * 2);
-      ctx.fill();
-      for (let b = 0; b < 5; b++) {
-        const ba = sw.phase + (Math.PI * 2 * b) / 5;
-        const bx = Math.cos(ba) * 13;
-        const by = Math.sin(ba * 1.3) * 11;
-        ctx.fillStyle = '#facc15';
+      ctx.translate(c.x, cy);
+      if (c.kind === 'pollen') {
+        ctx.fillStyle = '#fef08a';
+        for (let p = 0; p < 5; p++) {
+          const a = (Math.PI * 2 * p) / 5 + this.clock * 1.4;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * 8, Math.sin(a) * 8, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#f59e0b';
         ctx.beginPath();
-        ctx.ellipse(bx, by, 5, 3.2, 0, 0, Math.PI * 2);
+        ctx.arc(0, 0, 6, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(bx - 1, by - 3, 2, 6);
+      } else if (c.kind === 'honey_jar') {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 21, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-11, -10, 22, 22, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(-9, -14, 18, 5);
+      } else {
+        // Blue water shield droplet
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0284c7';
+        ctx.beginPath();
+        ctx.moveTo(0, -13);
+        ctx.quadraticCurveTo(13, 3, 0, 13);
+        ctx.quadraticCurveTo(-13, 3, 0, -13);
+        ctx.fill();
       }
       ctx.restore();
     }
 
-    // Smoke ring when Action pressed
-    if (this.smokeTimer > 0) {
-      const prog = 1 - this.smokeTimer / 0.45;
-      ctx.strokeStyle = `rgba(255, 255, 255, ${1 - prog})`;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(this.px, this.py, 25 + prog * 130, 0, Math.PI * 2);
-      ctx.stroke();
+    // 3. Hazards (Diesel Smog Clouds & Pigeons)
+    for (const hz of this.hazards) {
+      const hy = hz.yFrac * h + Math.sin(this.clock * 3.5 + hz.phase) * 8;
+      ctx.save();
+      ctx.translate(hz.x, hy);
+      if (hz.kind === 'smog') {
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.arc(-10, 2, 16, 0, Math.PI * 2);
+        ctx.arc(8, -4, 18, 0, Math.PI * 2);
+        ctx.arc(14, 6, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(2, 1, 23, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // Urban pigeon flying left
+        const flap = Math.sin(this.clock * 16 + hz.phase) * 9;
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 16, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.moveTo(-2, -2);
+        ctx.lineTo(10, -14 + flap);
+        ctx.lineTo(14, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(-15, -1);
+        ctx.lineTo(-22, 2);
+        ctx.lineTo(-15, 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
-    // Lilian in beekeeper hat + carried honey jars above head
-    drawMiniLilian(ctx, this.px, this.py, this.walk, this.facingX, this.dashTimer > 0, 'beekeeper');
-    for (let h = 0; h < this.carriedHoney; h++) {
-      const hy = this.py - 40 - h * 15;
-      ctx.fillStyle = '#f59e0b';
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 1.6;
+    // 4. Player Eco-Bee
+    const beeX = w * 0.22;
+    const beeY = this.beeYFrac * h;
+    ctx.save();
+    ctx.translate(beeX, beeY);
+    ctx.rotate(Math.max(-0.38, Math.min(0.38, this.beeVy * 0.45)));
+    if (this.invulnTimer > 0 && Math.floor(this.clock * 16) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
+
+    if (this.shieldTimer > 0) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(this.px - 10, hy - 6, 20, 12, 4);
+      ctx.arc(0, 0, 27, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
-    // Particles & floats
+    // Fluttering wings
+    const wingY = Math.sin(this.clock * 32) * 5;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.ellipse(-4, -14 + wingY * 0.4, 11, 6, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(6, -13 - wingY * 0.4, 9, 5, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bee body
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 18, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Black stripes
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-7, -12, 4.5, 24);
+    ctx.fillRect(2, -12, 4.5, 24);
+
+    // Cute eye & smile
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(11, -3, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(12, -3, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Particles & floating texts
     for (const p of this.particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
@@ -1611,43 +1320,37 @@ export class HoneyHiveGame implements MiniGameController {
       ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.5);
       ctx.font = '800 13px "Space Grotesk", sans-serif';
       ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(11, 18, 30, 0.9)';
+      ctx.strokeStyle = 'rgba(9, 16, 29, 0.9)';
       ctx.lineWidth = 3.5;
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, f.x, f.y);
     }
     ctx.globalAlpha = 1;
-
     ctx.restore();
   }
 
   public getHud(): MiniGameHud {
     const rank: 'S' | 'A' | 'B' | 'C' =
-      this.score >= 2800 ? 'S' : this.score >= 1800 ? 'A' : this.score >= 1000 ? 'B' : 'C';
+      this.score >= 3600 ? 'S' : this.score >= 2300 ? 'A' : this.score >= 1200 ? 'B' : 'C';
 
     return {
       gameId: 'honey_hives',
-      title: 'Ruches & Miel · Biodiversité Gare',
+      title: 'Ruches & Miel · Vol Abeille',
       score: this.score,
       highScore: Math.max(this.score, this.highScore),
       combo: this.combo,
       timeLeft: this.timeLeft,
-      primaryLabel: 'Pots',
-      primaryValue: `${this.jarsDelivered}`,
-      secondaryLabel: 'Miel',
-      secondaryValue: `${this.carriedHoney}/${this.maxHoney}`,
-      prompt:
-        this.carriedHoney >= this.maxHoney
-          ? 'Plein ! Rapportez le miel au Stand à gauche'
-          : 'Récoltez les ruches dorées · Action = Enfumoir doux',
-      dashReadyRatio: this.dashCd <= 0 ? 1 : 1 - this.dashCd / 1.65,
-      actionLabel: 'Fumée',
+      primaryLabel: 'Miel',
+      primaryValue: `${this.honeyCount}`,
+      secondaryLabel: 'Fleurs',
+      secondaryValue: `${this.flowersCount}`,
+      prompt: 'Maintenez l’écran pour monter · Relâchez pour descendre',
       finished: this.finished,
       rank,
       summaryLines: [
-        { label: 'Pots de miel récoltés', value: `${this.jarsDelivered}` },
-        { label: 'Essaims apaisés', value: `${this.swarmsCalmed}` },
+        { label: 'Pots de miel récoltés', value: `${this.honeyCount}` },
+        { label: 'Fleurs pollinisées', value: `${this.flowersCount}` },
         { label: 'Combo maximum', value: `×${this.maxCombo}` },
         { label: 'Score final', value: `${Math.floor(this.score)}` },
       ],
@@ -1656,177 +1359,148 @@ export class HoneyHiveGame implements MiniGameController {
 }
 
 /* ============================================================================
-   GAME 3: RAIL CHECK — VÉRIFIER L'ÉTAT DES RAILS AVANT LE PASSAGE DES TRAINS
+   GAME 3: RAIL CHECK — DRAISINE EXPRESS (RUNNER 3 VOIES TAP/SWIPE)
    ============================================================================ */
-type DefectKind = 'bolt' | 'crack' | 'oil_icpe' | 'branch';
-
-interface RailDefect {
+interface LaneEntity {
   id: number;
-  track: 0 | 1 | 2;
+  lane: 0 | 1 | 2;
   x: number;
-  kind: DefectKind;
+  kind: 'defect' | 'icpe' | 'battery' | 'train';
   label: string;
-  color: string;
-  progress: number; // 0..1
+  resolved: boolean;
 }
-
-interface IncomingTrain {
-  track: 0 | 1 | 2;
-  warningTime: number; // counts down to 0, then train rockets across
-  x: number;
-  active: boolean;
-  evaluated: boolean;
-  hitPlayer: boolean;
-}
-
-const TRACK_Y = [142, 244, 346];
 
 export class RailCheckGame implements MiniGameController {
-  private readonly W = 960;
-  private readonly H = 480;
+  private targetLane: 0 | 1 | 2 = 1;
+  private visualLane = 1;
+  private swipeStartY: number | null = null;
 
-  private keys = new Set<string>();
-  private joy = { x: 0, y: 0 };
-  private px = 480;
-  private py = 65; // starts safely on top platform
-  private facingX = 1;
-  private walk = 0;
-  private dashTimer = 0;
-  private dashCd = 0;
-  private actionBoost = 0;
-  private tapTarget: { x: number; y: number } | null = null;
-
-  private defects: RailDefect[] = [];
-  private incomingTrain: IncomingTrain | null = null;
+  private entities: LaneEntity[] = [];
   private particles: Pt[] = [];
   private floats: FloatMsg[] = [];
+  private laneWarnings = [0, 0, 0]; // countdown > 0 before express train enters that lane
 
   private score = 0;
   private highScore = loadMiniHighScore('rail_check');
   private combo = 0;
   private maxCombo = 0;
   private defectsFixed = 0;
-  private trainsValidated = 0;
   private safetyHealth = 100;
-  private timeLeft = 75;
-  private defectTimer = 1.2;
-  private nextTrainTimer = 6.5;
+  private boostTimer = 0;
+  private invulnTimer = 0;
+  private timeLeft = 65;
+  private scrollX = 0;
+  private spawnTimer = 0.7;
+  private trainTimer = 3.2;
   private clock = 0;
+  private shakeTimer = 0;
   private nextId = 1;
   private finished = false;
+  private lastW = 844;
+  private lastH = 300;
 
   constructor() {
     this.restart();
   }
 
   public restart() {
-    this.px = 480;
-    this.py = 64;
-    this.tapTarget = null;
-    this.defects = [];
-    this.incomingTrain = null;
+    this.targetLane = 1;
+    this.visualLane = 1;
+    this.swipeStartY = null;
+    this.entities = [];
     this.particles = [];
     this.floats = [];
+    this.laneWarnings = [0, 0, 0];
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
     this.defectsFixed = 0;
-    this.trainsValidated = 0;
     this.safetyHealth = 100;
-    this.timeLeft = 75;
-    this.defectTimer = 1.0;
-    this.nextTrainTimer = 6.5;
-    this.dashTimer = 0;
-    this.dashCd = 0;
-    this.actionBoost = 0;
+    this.boostTimer = 0;
+    this.invulnTimer = 0;
+    this.timeLeft = 65;
+    this.scrollX = 0;
+    this.spawnTimer = 0.5;
+    this.trainTimer = 3.0;
+    this.clock = 0;
+    this.shakeTimer = 0;
     this.finished = false;
 
-    this.spawnDefect(0);
-    this.spawnDefect(1);
-    this.spawnDefect(2);
+    this.spawnTrackItem(1, this.lastW * 0.72);
+    this.spawnTrackItem(0, this.lastW * 0.96);
     audio.playStationJingle();
   }
 
   public setKey(code: string, down: boolean) {
-    if (down) this.keys.add(code);
-    else this.keys.delete(code);
+    if (!down || this.finished) return;
+    if (code === 'ArrowUp' || code === 'KeyW' || code === 'KeyZ') {
+      this.setLane(Math.max(0, this.targetLane - 1) as 0 | 1 | 2);
+    } else if (code === 'ArrowDown' || code === 'KeyS') {
+      this.setLane(Math.min(2, this.targetLane + 1) as 0 | 1 | 2);
+    } else if (code === 'Digit1') {
+      this.setLane(0);
+    } else if (code === 'Digit2') {
+      this.setLane(1);
+    } else if (code === 'Digit3') {
+      this.setLane(2);
+    }
   }
+
   public clearKeys() {
-    this.keys.clear();
-    this.joy = { x: 0, y: 0 };
+    // discrete lane switches
   }
-  public setJoystick(dx: number, dy: number) {
-    this.joy = { x: dx, y: dy };
-    if (Math.hypot(dx, dy) > 0.1) this.tapTarget = null;
-  }
-  public triggerDash() {
-    if (this.finished || this.dashCd > 0) return;
-    this.dashTimer = 0.22;
-    this.dashCd = 1.45;
+
+  private setLane(lane: 0 | 1 | 2) {
+    if (lane === this.targetLane) return;
+    this.targetLane = lane;
     audio.playDash();
   }
-  public triggerAction() {
+
+  public pointerDown(_x: number, y: number, _w: number, h: number) {
     if (this.finished) return;
-    this.actionBoost = 0.45;
+    this.swipeStartY = y;
+    const lane = Math.max(0, Math.min(2, Math.floor((y / h) * 3))) as 0 | 1 | 2;
+    this.setLane(lane);
   }
 
-  public tap(localX: number, localY: number, viewW: number, viewH: number) {
-    if (this.finished) return;
-    const scale = Math.min(viewW / this.W, viewH / this.H);
-    const offX = (viewW - this.W * scale) / 2;
-    const offY = (viewH - this.H * scale) / 2;
-    let wx = Math.max(40, Math.min(this.W - 40, (localX - offX) / scale));
-    let wy = Math.max(44, Math.min(this.H - 40, (localY - offY) / scale));
-
-    // Snap generously to tapped track defect
-    let bestD = 72;
-    for (const def of this.defects) {
-      const dy = TRACK_Y[def.track];
-      const d = Math.hypot(wx - def.x, wy - dy);
-      if (d < bestD) {
-        bestD = d;
-        wx = def.x;
-        wy = dy;
-      }
-    }
-
-    this.tapTarget = { x: wx, y: wy };
-    this.actionBoost = 0.35;
-    if (Math.hypot(wx - this.px, wy - this.py) > 240 && this.dashCd <= 0) {
-      this.triggerDash();
+  public pointerMove(_x: number, y: number) {
+    if (this.finished || this.swipeStartY === null) return;
+    const dy = y - this.swipeStartY;
+    if (Math.abs(dy) > 28) {
+      const next = dy < 0 ? Math.max(0, this.targetLane - 1) : Math.min(2, this.targetLane + 1);
+      this.setLane(next as 0 | 1 | 2);
+      this.swipeStartY = y;
     }
   }
 
-  private spawnDefect(forcedTrack?: 0 | 1 | 2) {
-    if (this.defects.length >= 6) return;
-    const track: 0 | 1 | 2 =
-      forcedTrack !== undefined ? forcedTrack : (Math.floor(Math.random() * 3) as 0 | 1 | 2);
-    const kinds: Array<{ kind: DefectKind; label: string; color: string }> = [
-      { kind: 'bolt', label: 'Serrer éclisse', color: '#f59e0b' },
-      { kind: 'crack', label: 'Vérifier rail', color: '#e11d48' },
-      { kind: 'oil_icpe', label: 'Fuite ICPE', color: '#a855f7' },
-      { kind: 'branch', label: 'Dégager voie', color: '#16a34a' },
-    ];
-    const pick = kinds[Math.floor(Math.random() * kinds.length)];
-    const x = 130 + Math.random() * (this.W - 260);
-    // Avoid overlapping existing defects on same track
-    if (this.defects.some((d) => d.track === track && Math.abs(d.x - x) < 110)) return;
+  public pointerUp() {
+    this.swipeStartY = null;
+  }
 
-    this.defects.push({
+  private laneCenterY(lane: number, h: number): number {
+    return ((lane + 0.5) / 3) * h;
+  }
+
+  private spawnTrackItem(forcedLane?: 0 | 1 | 2, forcedX?: number) {
+    const lane = forcedLane ?? (Math.floor(Math.random() * 3) as 0 | 1 | 2);
+    const roll = Math.random();
+    const kind: LaneEntity['kind'] = roll < 0.16 ? 'battery' : roll < 0.36 ? 'icpe' : 'defect';
+    const label =
+      kind === 'battery' ? 'Énergie ×2' : kind === 'icpe' ? 'Fuite ICPE' : Math.random() < 0.5 ? 'Éclisse' : 'Rail';
+    this.entities.push({
       id: this.nextId++,
-      track,
-      x,
-      kind: pick.kind,
-      label: pick.label,
-      color: pick.color,
-      progress: 0,
+      lane,
+      x: forcedX ?? this.lastW + 60,
+      kind,
+      label,
+      resolved: false,
     });
   }
 
-  private burst(x: number, y: number, color: string, count = 12) {
+  private burst(x: number, y: number, color: string, count: number) {
     for (let i = 0; i < count; i++) {
       const a = (Math.PI * 2 * i) / count;
-      const spd = 45 + Math.random() * 110;
+      const spd = 60 + Math.random() * 130;
       this.particles.push({
         x,
         y,
@@ -1843,6 +1517,12 @@ export class RailCheckGame implements MiniGameController {
   public update(dt: number) {
     const cdt = Math.min(dt, 0.05);
     this.clock += cdt;
+    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - cdt);
+    if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - cdt);
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - cdt);
+
+    // Snappy spring lane transition
+    this.visualLane += (this.targetLane - this.visualLane) * Math.min(1, cdt * 18);
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -1853,13 +1533,11 @@ export class RailCheckGame implements MiniGameController {
       }
       p.x += p.vx * cdt;
       p.y += p.vy * cdt;
-      p.vx *= 0.92;
-      p.vy *= 0.92;
     }
     for (let i = this.floats.length - 1; i >= 0; i--) {
       const f = this.floats[i];
       f.life -= cdt;
-      f.y -= 28 * cdt;
+      f.y -= 34 * cdt;
       if (f.life <= 0) this.floats.splice(i, 1);
     }
 
@@ -1876,344 +1554,302 @@ export class RailCheckGame implements MiniGameController {
       return;
     }
 
-    if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - cdt);
-    if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - cdt);
-    if (this.actionBoost > 0) this.actionBoost = Math.max(0, this.actionBoost - cdt);
+    const baseSpeed = 300 + (65 - this.timeLeft) * 2.8;
+    const speed = this.boostTimer > 0 ? baseSpeed * 1.25 : baseSpeed;
+    this.scrollX = (this.scrollX + speed * cdt) % 36;
 
-    // Move Lilian
-    let dx = 0;
-    let dy = 0;
-    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA') || this.keys.has('KeyQ')) dx -= 1;
-    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) dx += 1;
-    if (this.keys.has('ArrowUp') || this.keys.has('KeyW') || this.keys.has('KeyZ')) dy -= 1;
-    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) dy += 1;
-
-    if (dx !== 0 || dy !== 0) {
-      this.tapTarget = null;
-      const len = Math.hypot(dx, dy);
-      dx /= len;
-      dy /= len;
-    } else if (Math.hypot(this.joy.x, this.joy.y) > 0.1) {
-      dx = this.joy.x;
-      dy = this.joy.y;
-    } else if (this.tapTarget) {
-      const tx = this.tapTarget.x - this.px;
-      const ty = this.tapTarget.y - this.py;
-      const d = Math.hypot(tx, ty);
-      if (d > 10) {
-        dx = tx / d;
-        dy = ty / d;
-      } else {
-        this.tapTarget = null;
-      }
-    }
-
-    const spd = 275 * (this.dashTimer > 0 ? 2.1 : 1);
-    this.px = Math.max(38, Math.min(this.W - 38, this.px + dx * spd * cdt));
-    this.py = Math.max(44, Math.min(this.H - 38, this.py + dy * spd * cdt));
-    if (Math.hypot(dx, dy) > 0.1) {
-      this.facingX = dx >= 0 ? 1 : -1;
-      this.walk += cdt * (this.dashTimer > 0 ? 18 : 11);
-    }
-
-    // Repair defects on proximity
-    for (let i = this.defects.length - 1; i >= 0; i--) {
-      const d = this.defects[i];
-      const ty = TRACK_Y[d.track];
-      if (Math.hypot(this.px - d.x, this.py - ty) <= 56) {
-        const rate = this.actionBoost > 0 ? 2.8 : 1.55;
-        d.progress += cdt * rate;
-        if (d.progress >= 1) {
-          this.defects.splice(i, 1);
-          this.defectsFixed += 1;
-          this.combo += 1;
-          this.maxCombo = Math.max(this.maxCombo, this.combo);
-          const pts = Math.round(140 * (1 + Math.min(this.combo, 8) * 0.1));
-          this.score += pts;
-          audio.playResolve(this.combo);
-          this.burst(d.x, ty, d.color, 14);
-          this.floats.push({
-            x: d.x,
-            y: ty - 28,
-            text: `Rail OK ! +${pts}`,
-            color: '#34d399',
-            life: 1.0,
-            maxLife: 1.0,
+    // Lane warning countdowns -> spawn oncoming red express train
+    for (let l = 0; l < 3; l++) {
+      if (this.laneWarnings[l] > 0) {
+        this.laneWarnings[l] -= cdt;
+        if (this.laneWarnings[l] <= 0) {
+          this.laneWarnings[l] = 0;
+          this.entities.push({
+            id: this.nextId++,
+            lane: l as 0 | 1 | 2,
+            x: this.lastW + 170,
+            kind: 'train',
+            label: 'TGV EXPRESS',
+            resolved: false,
           });
         }
       }
     }
 
-    // Spawn defects
-    this.defectTimer -= cdt;
-    if (this.defectTimer <= 0) {
-      this.spawnDefect();
-      this.defectTimer = 2.6;
-    }
+    const playerX = this.lastW * 0.2;
+    const playerY = this.laneCenterY(this.visualLane, this.lastH);
 
-    // Incoming train scheduler
-    if (!this.incomingTrain) {
-      this.nextTrainTimer -= cdt;
-      if (this.nextTrainTimer <= 0) {
-        const track = Math.floor(Math.random() * 3) as 0 | 1 | 2;
-        this.incomingTrain = {
-          track,
-          warningTime: 4.5,
-          x: -440,
-          active: false,
-          evaluated: false,
-          hitPlayer: false,
-        };
-        audio.playAlert();
+    // Update entities & collisions
+    for (let i = this.entities.length - 1; i >= 0; i--) {
+      const ent = this.entities[i];
+      const entSpd = ent.kind === 'train' ? speed * 2.15 : speed;
+      ent.x -= entSpd * cdt;
+
+      if (ent.x < -220) {
+        this.entities.splice(i, 1);
+        continue;
       }
-    } else {
-      const tr = this.incomingTrain;
-      if (!tr.active) {
-        tr.warningTime -= cdt;
-        if (tr.warningTime <= 0) {
-          tr.active = true;
-          audio.playDash();
-        }
-      } else {
-        tr.x += 920 * cdt;
-        const ty = TRACK_Y[tr.track];
 
-        // Evaluate track condition when train reaches midpoint
-        if (!tr.evaluated && tr.x + 220 > this.W * 0.45) {
-          tr.evaluated = true;
-          const remainingDefects = this.defects.filter((d) => d.track === tr.track);
-          if (remainingDefects.length === 0) {
-            this.trainsValidated += 1;
-            this.combo += 2;
-            this.maxCombo = Math.max(this.maxCombo, this.combo);
-            this.score += 320;
-            this.safetyHealth = Math.min(100, this.safetyHealth + 5);
-            audio.playUnlockErt();
-            this.floats.push({
-              x: this.W / 2,
-              y: ty - 34,
-              text: `VOIE ${['A', 'B', 'C'][tr.track]} VALIDÉE ! +320 pts`,
-              color: '#34d399',
-              life: 1.35,
-              maxLife: 1.35,
-            });
-          } else {
-            this.safetyHealth = Math.max(0, this.safetyHealth - 18);
+      const sameLane = Math.abs(this.visualLane - ent.lane) < 0.42;
+      if (!ent.resolved && sameLane) {
+        if (ent.kind === 'train') {
+          if (Math.abs(ent.x - playerX) < 115 && this.invulnTimer <= 0) {
+            ent.resolved = true;
+            this.invulnTimer = 1.4;
             this.combo = 0;
+            this.safetyHealth = Math.max(0, this.safetyHealth - 25);
+            this.shakeTimer = 0.35;
             audio.playMiss();
+            this.burst(playerX, playerY, '#e11d48', 18);
             this.floats.push({
-              x: this.W / 2,
-              y: ty - 34,
-              text: `FREINAGE URGENCE VOIE ${['A', 'B', 'C'][tr.track]} (-18%)`,
-              color: '#fb7185',
-              life: 1.4,
-              maxLife: 1.4,
+              x: playerX + 20,
+              y: playerY - 26,
+              text: 'CHOC TRAIN ! -25%',
+              color: '#fda4af',
+              life: 1.1,
+              maxLife: 1.1,
+            });
+          }
+        } else if (Math.abs(ent.x - playerX) < 42) {
+          ent.resolved = true;
+          this.entities.splice(i, 1);
+          if (ent.kind === 'battery') {
+            this.boostTimer = 5.0;
+            this.score += 180;
+            audio.playSensitize();
+            this.burst(playerX + 12, playerY, '#34d399', 14);
+            this.floats.push({ x: playerX + 18, y: playerY - 22, text: 'TURBO ÉCO ×2 !', color: '#6ee7b7', life: 0.95, maxLife: 0.95 });
+          } else {
+            this.defectsFixed += 1;
+            this.combo += 1;
+            this.maxCombo = Math.max(this.maxCombo, this.combo);
+            const mult = this.boostTimer > 0 ? 2 : 1;
+            const pts = (ent.kind === 'icpe' ? 180 : 120) * mult + Math.min(this.combo, 8) * 15;
+            this.score += pts;
+            audio.playResolve(this.combo);
+            this.burst(playerX + 14, playerY, ent.kind === 'icpe' ? '#c084fc' : '#facc15', 12);
+            this.floats.push({
+              x: playerX + 18,
+              y: playerY - 22,
+              text: `${ent.label} OK +${pts}`,
+              color: '#fde047',
+              life: 0.85,
+              maxLife: 0.85,
             });
           }
         }
-
-        // Check if Lilian didn't step off the active track!
-        if (
-          !tr.hitPlayer &&
-          Math.abs(this.py - ty) < 30 &&
-          this.px > tr.x &&
-          this.px < tr.x + 410
-        ) {
-          tr.hitPlayer = true;
-          this.safetyHealth = Math.max(0, this.safetyHealth - 15);
-          this.combo = 0;
-          this.py = ty < 240 ? 64 : 426; // push safely to platform refuge
-          audio.playMiss();
-          this.floats.push({
-            x: this.px,
-            y: this.py - 26,
-            text: 'Dégagez la voie ! (-15%)',
-            color: '#fb7185',
-            life: 1.2,
-            maxLife: 1.2,
-          });
-        }
-
-        if (tr.x > this.W + 120) {
-          this.incomingTrain = null;
-          this.nextTrainTimer = 5.5;
-        }
       }
+    }
+
+    // Spawners
+    this.spawnTimer -= cdt;
+    if (this.spawnTimer <= 0) {
+      this.spawnTrackItem();
+      this.spawnTimer = Math.max(0.62, 1.18 - (65 - this.timeLeft) * 0.009);
+    }
+
+    this.trainTimer -= cdt;
+    if (this.trainTimer <= 0) {
+      // Pick a lane that isn't currently warned
+      const candidates = [0, 1, 2].filter((l) => this.laneWarnings[l] <= 0);
+      if (candidates.length > 0) {
+        const lane = candidates[Math.floor(Math.random() * candidates.length)];
+        this.laneWarnings[lane] = 1.65;
+        audio.playAlert();
+      }
+      this.trainTimer = Math.max(1.85, 3.3 - (65 - this.timeLeft) * 0.022);
     }
   }
 
-  public render(ctx: CanvasRenderingContext2D, viewW: number, viewH: number) {
-    ctx.fillStyle = '#0d1522';
-    ctx.fillRect(0, 0, viewW, viewH);
-
-    const scale = Math.min(viewW / this.W, viewH / this.H);
-    const offX = (viewW - this.W * scale) / 2;
-    const offY = (viewH - this.H * scale) / 2;
-
+  public render(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    this.lastW = w;
+    this.lastH = h;
     ctx.save();
-    ctx.translate(offX, offY);
-    ctx.scale(scale, scale);
+    if (this.shakeTimer > 0) {
+      ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6);
+    }
 
-    ctx.beginPath();
-    ctx.roundRect(0, 0, this.W, this.H, 12);
-    ctx.clip();
+    // Ballast background
+    ctx.fillStyle = '#141c28';
+    ctx.fillRect(0, 0, w, h);
 
-    // Ballast & rail yard background
-    ctx.fillStyle = '#1b2431';
-    ctx.fillRect(0, 0, this.W, this.H);
+    const laneH = h / 3;
+    const laneNames = ['VOIE A', 'VOIE B', 'VOIE C'];
 
-    // Top & Bottom Safe Inspection Platforms (Refuges)
-    ctx.fillStyle = '#e5dcc8';
-    ctx.fillRect(0, 0, this.W, 92);
-    ctx.fillRect(0, 396, this.W, this.H - 396);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(0, 86, this.W, 6);
-    ctx.fillRect(0, 396, this.W, 6);
+    for (let l = 0; l < 3; l++) {
+      const top = l * laneH;
+      const cy = top + laneH / 2;
+      const warned = this.laneWarnings[l] > 0;
+      const isSelected = this.targetLane === l;
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-    ctx.font = '700 12px "Space Grotesk", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('QUAI REFUGE NORD · PARIS-AUSTERLITZ', 22, 28);
-    ctx.fillText('QUAI REFUGE SUD · ZONE SÉCURISÉE', 22, 462);
-
-    // Draw 3 parallel railway tracks (Voie A, B, C)
-    const names = ['VOIE A', 'VOIE B', 'VOIE C'];
-    TRACK_Y.forEach((ty, idx) => {
-      const warned = this.incomingTrain && this.incomingTrain.track === idx;
-      // Ballast strip
+      // Lane band
       ctx.fillStyle = warned
-        ? `rgba(225, 29, 72, ${0.18 + Math.abs(Math.sin(this.clock * 10)) * 0.2})`
-        : '#273140';
-      ctx.fillRect(0, ty - 34, this.W, 68);
+        ? `rgba(225, 29, 72, ${0.18 + Math.sin(this.clock * 18) * 0.08})`
+        : isSelected
+          ? '#1e2c40'
+          : '#182230';
+      ctx.fillRect(0, top, w, laneH);
 
-      // Sleepers
-      ctx.fillStyle = '#3b4454';
-      for (let x = 10; x < this.W; x += 22) {
-        ctx.fillRect(x, ty - 22, 9, 44);
+      // Divider line between tracks
+      if (l > 0) {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, top - 1, w, 2);
       }
 
-      // Twin metallic rails
+      // Scrolling sleepers
+      ctx.fillStyle = '#2d3748';
+      for (let sx = -36 - this.scrollX; sx < w + 36; sx += 36) {
+        ctx.fillRect(sx, cy - 22, 10, 44);
+      }
+
+      // Steel rails
       ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(0, ty - 14, this.W, 3.5);
-      ctx.fillRect(0, ty + 10.5, this.W, 3.5);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(0, ty - 14, this.W, 1.2);
-      ctx.fillRect(0, ty + 10.5, this.W, 1.2);
+      ctx.fillRect(0, cy - 14, w, 3.5);
+      ctx.fillRect(0, cy + 11, w, 3.5);
 
-      // Track label plate
-      ctx.fillStyle = warned ? '#9f1239' : '#0f172a';
+      // Track badge on left
+      ctx.fillStyle = isSelected ? '#10b981' : '#0f172a';
       ctx.beginPath();
-      ctx.roundRect(14, ty - 11, 62, 22, 5);
+      ctx.roundRect(10, cy - 11, 56, 22, 6);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.fillStyle = isSelected ? '#03261d' : '#cbd5e1';
+      ctx.font = '800 10.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(names[idx], 45, ty + 4);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(laneNames[l], 38, cy);
 
-      if (warned && this.incomingTrain && !this.incomingTrain.active) {
+      // Flashing train warning on right edge!
+      if (warned) {
         ctx.fillStyle = '#e11d48';
         ctx.beginPath();
-        ctx.roundRect(this.W - 210, ty - 14, 194, 28, 7);
+        ctx.roundRect(w - 134, cy - 15, 122, 30, 8);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
-        ctx.font = '800 11px "Space Grotesk", sans-serif';
+        ctx.font = '800 11.5px "Space Grotesk", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(
-          `TRAIN EN APPROCHE · ${Math.ceil(this.incomingTrain.warningTime)}s`,
-          this.W - 113,
-          ty + 4
-        );
+        ctx.fillText(`◀ TRAIN ${this.laneWarnings[l].toFixed(1)}s`, w - 73, cy);
       }
-    });
+    }
 
-    // Rail defects
-    for (const d of this.defects) {
-      const ty = TRACK_Y[d.track];
-      const pulse = 1 + Math.sin(this.clock * 8) * 0.1;
-
+    // Draw track entities (defects, batteries, express trains)
+    for (const ent of this.entities) {
+      const ey = this.laneCenterY(ent.lane, h);
       ctx.save();
-      ctx.translate(d.x, ty);
-      ctx.fillStyle = `${d.color}36`;
-      ctx.beginPath();
-      ctx.arc(0, 0, 26 * pulse, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.translate(ent.x, ey);
 
-      ctx.fillStyle = d.color;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 14, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Label above defect
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.roundRect(-48, -36, 96, 18, 6);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(d.label, 0, -23.5);
-
-      if (d.progress > 0.02) {
-        ctx.fillStyle = '#0f172a';
+      if (ent.kind === 'train') {
+        // Red SNCF Express Train rocketing left
+        const headGrad = ctx.createLinearGradient(-135, 0, -230, 0);
+        headGrad.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+        headGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = headGrad;
         ctx.beginPath();
-        ctx.roundRect(-28, 18, 56, 8, 4);
+        ctx.moveTo(-110, -14);
+        ctx.lineTo(-225, -34);
+        ctx.lineTo(-225, 34);
+        ctx.lineTo(-110, 14);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#be123c';
+        ctx.strokeStyle = '#fda4af';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-115, -24, 230, 48, [18, 8, 8, 18]);
+        ctx.fill();
+        ctx.stroke();
+
+        // Windows & stripe
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-105, -3, 210, 5);
+        ctx.fillStyle = '#fef08a';
+        for (let wx = -85; wx <= 80; wx += 34) {
+          ctx.beginPath();
+          ctx.roundRect(wx, -16, 22, 10, 3);
+          ctx.fill();
+        }
+      } else if (ent.kind === 'battery') {
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#10b981';
+        ctx.strokeStyle = '#ecfdf5';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(-26, 20, 52 * Math.min(1, d.progress), 4, 2);
+        ctx.roundRect(-12, -14, 24, 28, 6);
         ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '900 14px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⚡', 0, 1);
+      } else {
+        const col = ent.kind === 'icpe' ? '#a855f7' : '#f59e0b';
+        const pulse = 1 + Math.sin(this.clock * 10) * 0.12;
+        ctx.fillStyle = `${col}44`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 20 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '800 10px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ent.kind === 'icpe' ? 'ICPE' : 'FIX', 0, 0.5);
       }
       ctx.restore();
     }
 
-    // High-speed passing SNCF train with headlight beam & windows
-    if (this.incomingTrain && this.incomingTrain.active) {
-      const tr = this.incomingTrain;
-      const ty = TRACK_Y[tr.track];
-      const beam = ctx.createLinearGradient(tr.x + 405, ty, tr.x + 560, ty);
-      beam.addColorStop(0, 'rgba(254, 249, 195, 0.55)');
-      beam.addColorStop(1, 'rgba(254, 249, 195, 0)');
-      ctx.fillStyle = beam;
-      ctx.beginPath();
-      ctx.moveTo(tr.x + 404, ty - 20);
-      ctx.lineTo(tr.x + 560, ty - 38);
-      ctx.lineTo(tr.x + 560, ty + 38);
-      ctx.lineTo(tr.x + 404, ty + 20);
-      ctx.closePath();
-      ctx.fill();
-
-      const tGrad = ctx.createLinearGradient(0, ty - 26, 0, ty + 26);
-      tGrad.addColorStop(0, '#2a4d7c');
-      tGrad.addColorStop(1, '#0f2036');
-      ctx.fillStyle = tGrad;
-      ctx.beginPath();
-      ctx.roundRect(tr.x, ty - 26, 410, 52, 18);
-      ctx.fill();
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-      ctx.fillStyle = '#e11d48';
-      ctx.fillRect(tr.x + 18, ty + 14, 372, 5);
-      for (let wx = tr.x + 28; wx < tr.x + 360; wx += 34) {
-        ctx.fillStyle = '#fef3c7';
-        ctx.beginPath();
-        ctx.roundRect(wx, ty - 14, 22, 13, 3);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(tr.x + 402, ty - 10, 4, 0, Math.PI * 2);
-      ctx.arc(tr.x + 402, ty + 10, 4, 0, Math.PI * 2);
-      ctx.fill();
+    // Draw Lilian's Electric Inspection Draisine
+    const px = w * 0.2;
+    const py = this.laneCenterY(this.visualLane, h);
+    ctx.save();
+    ctx.translate(px, py);
+    if (this.invulnTimer > 0 && Math.floor(this.clock * 16) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
     }
 
-    // Lilian wearing yellow SNCF safety helmet
-    drawMiniLilian(ctx, this.px, this.py, this.walk, this.facingX, this.dashTimer > 0, 'hardhat');
+    // Headlight beam forward
+    const beam = ctx.createLinearGradient(28, 0, 145, 0);
+    beam.addColorStop(0, this.boostTimer > 0 ? 'rgba(52, 211, 153, 0.45)' : 'rgba(254, 240, 138, 0.36)');
+    beam.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(28, -10);
+    ctx.lineTo(145, -28);
+    ctx.lineTo(145, 28);
+    ctx.lineTo(28, 10);
+    ctx.closePath();
+    ctx.fill();
 
-    // Particles & floats
+    // Draisine chassis
+    ctx.fillStyle = this.boostTimer > 0 ? '#10b981' : '#f59e0b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-30, -17, 60, 34, 9);
+    ctx.fill();
+    ctx.stroke();
+
+    // Windshield & wheels
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.roundRect(12, -12, 12, 24, 4);
+    ctx.fill();
+
+    // Lilian driving with yellow SNCF hardhat!
+    drawLilianBust(ctx, -4, 1, 0.68, 'hardhat', 0);
+    ctx.restore();
+
+    // Particles & floating texts
     for (const p of this.particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
@@ -2226,50 +1862,39 @@ export class RailCheckGame implements MiniGameController {
       ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.5);
       ctx.font = '800 13px "Space Grotesk", sans-serif';
       ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(11, 18, 30, 0.9)';
+      ctx.strokeStyle = 'rgba(9, 16, 29, 0.92)';
       ctx.lineWidth = 3.5;
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, f.x, f.y);
     }
     ctx.globalAlpha = 1;
-
     ctx.restore();
   }
 
   public getHud(): MiniGameHud {
     const rank: 'S' | 'A' | 'B' | 'C' =
-      this.score >= 2800 && this.safetyHealth >= 70
-        ? 'S'
-        : this.score >= 1800
-          ? 'A'
-          : this.score >= 1000
-            ? 'B'
-            : 'C';
+      this.score >= 3400 ? 'S' : this.score >= 2200 ? 'A' : this.score >= 1200 ? 'B' : 'C';
 
     return {
       gameId: 'rail_check',
-      title: 'Rail Check · Inspection des Voies',
+      title: 'Rail Check · Draisine Express',
       score: this.score,
       highScore: Math.max(this.score, this.highScore),
       combo: this.combo,
       timeLeft: this.timeLeft,
       primaryLabel: 'Sécurité',
-      primaryValue: `${Math.round(this.safetyHealth)}%`,
+      primaryValue: `${this.safetyHealth}%`,
       secondaryLabel: 'Rails OK',
       secondaryValue: `${this.defectsFixed}`,
-      prompt: this.incomingTrain
-        ? `Train sur Voie ${['A', 'B', 'C'][this.incomingTrain.track]} ! Sécurisez et dégagez la voie !`
-        : 'Inspectez les défauts sur les rails avant l’arrivée des trains',
-      dashReadyRatio: this.dashCd <= 0 ? 1 : 1 - this.dashCd / 1.45,
-      actionLabel: 'Vérif.',
+      prompt: 'Touchez une voie (A / B / C) pour changer de rail et éviter les trains',
       finished: this.finished,
       rank,
       summaryLines: [
-        { label: 'Anomalies réparées', value: `${this.defectsFixed}` },
-        { label: 'Trains sécurisés', value: `${this.trainsValidated}` },
-        { label: 'Sécurité voie finale', value: `${Math.round(this.safetyHealth)} %` },
+        { label: 'Défauts réparés', value: `${this.defectsFixed}` },
+        { label: 'Sécurité ferroviaire', value: `${this.safetyHealth} %` },
         { label: 'Combo maximum', value: `×${this.maxCombo}` },
+        { label: 'Score final', value: `${Math.floor(this.score)}` },
       ],
     };
   }

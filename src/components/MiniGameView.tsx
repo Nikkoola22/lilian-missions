@@ -1,17 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Check,
   Clock,
   Pause,
   Play,
   RotateCcw,
   Volume2,
   VolumeX,
-  Zap,
 } from 'lucide-react';
 import { audio } from '../game/audio';
-import { extendSides } from '../fullscreen';
 import {
   createMiniGame,
   MiniGameController,
@@ -42,12 +39,9 @@ export const MiniGameView: React.FC<MiniGameViewProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<MiniGameController | null>(null);
-  const stickBaseRef = useRef<HTMLDivElement | null>(null);
-  const stickPointerId = useRef<number | null>(null);
 
   const [hud, setHud] = useState<MiniGameHud | null>(null);
   const [paused, setPaused] = useState(false);
-  const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
   const pausedRef = useRef(false);
   pausedRef.current = paused;
 
@@ -65,11 +59,16 @@ export const MiniGameView: React.FC<MiniGameViewProps> = ({
       const canvas = canvasRef.current;
       if (!stage || !canvas) return;
       const rect = stage.getBoundingClientRect();
-      cssW = Math.max(1, Math.floor(rect.width));
-      cssH = Math.max(1, Math.floor(rect.height));
+      if (rect.width < 2 || rect.height < 2) return;
+      cssW = Math.floor(rect.width);
+      cssH = Math.floor(rect.height);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(cssW * dpr);
-      canvas.height = Math.round(cssH * dpr);
+      const targetW = Math.round(cssW * dpr);
+      const targetH = Math.round(cssH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
     };
 
     syncSize();
@@ -84,6 +83,7 @@ export const MiniGameView: React.FC<MiniGameViewProps> = ({
       const dt = (now - last) / 1000;
       last = now;
 
+      syncSize();
       if (!pausedRef.current) {
         game.update(dt);
       }
@@ -95,9 +95,6 @@ export const MiniGameView: React.FC<MiniGameViewProps> = ({
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           game.render(ctx, cssW, cssH);
-          const sc = Math.min(cssW / 960, cssH / 480);
-          const offX = (cssW - 960 * sc) / 2;
-          if (offX > 2) extendSides(ctx, canvas, offX, cssW - offX, cssW);
         }
       }
 
@@ -116,16 +113,11 @@ export const MiniGameView: React.FC<MiniGameViewProps> = ({
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
-      game.setKey(e.code, true);
-      if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        game.triggerDash();
-      }
-      if (e.code === 'KeyE' || e.code === 'Enter') {
-        game.triggerAction();
-      }
       if (e.code === 'KeyP' || e.code === 'Escape') {
         setPaused((p) => !p);
+        return;
       }
+      game.setKey(e.code, true);
     };
     const onKeyUp = (e: KeyboardEvent) => game.setKey(e.code, false);
     const onBlur = () => game.clearKeys();
@@ -143,37 +135,29 @@ export const MiniGameView: React.FC<MiniGameViewProps> = ({
     };
   }, [gameId]);
 
-  const handleCanvasTap = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    const game = gameRef.current;
+    if (!canvas || !game || paused) return;
+    canvas.setPointerCapture(e.pointerId);
+    const rect = canvas.getBoundingClientRect();
+    game.pointerDown(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     const game = gameRef.current;
     if (!canvas || !game || paused) return;
     const rect = canvas.getBoundingClientRect();
-    game.tap(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
+    game.pointerMove(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
   };
 
-  const updateStick = (clientX: number, clientY: number) => {
-    const el = stickBaseRef.current;
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
     const game = gameRef.current;
-    if (!el || !game) return;
-    const rect = el.getBoundingClientRect();
-    const maxR = Math.max(18, rect.width * 0.36);
-    let dx = clientX - (rect.left + rect.width / 2);
-    let dy = clientY - (rect.top + rect.height / 2);
-    const dist = Math.hypot(dx, dy);
-    if (dist > maxR) {
-      dx = (dx / dist) * maxR;
-      dy = (dy / dist) * maxR;
-    }
-    setKnob({ x: dx, y: dy, active: true });
-    game.setJoystick(dx / maxR, dy / maxR);
-  };
-
-  const resetStick = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (stickPointerId.current !== e.pointerId) return;
-    e.stopPropagation();
-    stickPointerId.current = null;
-    setKnob({ x: 0, y: 0, active: false });
-    gameRef.current?.setJoystick(0, 0);
+    if (!canvas || !game) return;
+    const rect = canvas.getBoundingClientRect();
+    game.pointerUp(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
   };
 
   const handleRestart = () => {
@@ -257,73 +241,21 @@ export const MiniGameView: React.FC<MiniGameViewProps> = ({
         </header>
       )}
 
-      {/* Full-bleed Canvas Stage */}
+      {/* Full-bleed Native-Touch Canvas Stage (Zero Virtual Joystick Clutter!) */}
       <main className="stage-wrapper" ref={stageRef}>
         <canvas
           ref={canvasRef}
           className="game-canvas"
-          onPointerDown={handleCanvasTap}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
           aria-label={hud?.title ?? 'Mini-jeu Lilian Missions'}
         />
 
         {/* Subtle live gameplay tip */}
-        {hud && !hud.finished && !paused && (
+        {hud && !hud.finished && !paused && hud.prompt && (
           <div className="mini-prompt-pill">{hud.prompt}</div>
-        )}
-
-        {/* Mobile Touch Controls */}
-        {hud && !hud.finished && !paused && (
-          <div className="mobile-touch-layer" aria-label="Contrôles tactiles">
-            <div
-              ref={stickBaseRef}
-              className={`virtual-stick-base ${knob.active ? 'active' : ''}`}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                stickPointerId.current = e.pointerId;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                updateStick(e.clientX, e.clientY);
-              }}
-              onPointerMove={(e) => {
-                if (stickPointerId.current !== e.pointerId) return;
-                e.stopPropagation();
-                updateStick(e.clientX, e.clientY);
-              }}
-              onPointerUp={resetStick}
-              onPointerCancel={resetStick}
-            >
-              <div
-                className="virtual-stick-knob"
-                style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
-              />
-            </div>
-
-            <div className="mobile-action-cluster">
-              <div className="mobile-main-btns">
-                <button
-                  type="button"
-                  className="touch-circle-btn action"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    gameRef.current?.triggerAction();
-                  }}
-                >
-                  <Check size={20} strokeWidth={2.6} />
-                  <span>{hud.actionLabel}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`touch-circle-btn sprint ${hud.dashReadyRatio >= 0.99 ? 'ready' : 'cooling'}`}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    gameRef.current?.triggerDash();
-                  }}
-                >
-                  <Zap size={20} fill="currentColor" />
-                  <span>Sprint</span>
-                </button>
-              </div>
-            </div>
-          </div>
         )}
 
         {/* Pause overlay */}

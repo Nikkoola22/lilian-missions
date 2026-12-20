@@ -183,7 +183,7 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
             </span>
             <span className="home-game-meta">
               <strong>Tri Express</strong>
-              <small>Détritus & Poubelles</small>
+              <small>Tapis Roulant · Tap</small>
               {wasteBest > 0 && <em className="tabular">★ {wasteBest}</em>}
             </span>
           </button>
@@ -198,7 +198,7 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
             </span>
             <span className="home-game-meta">
               <strong>Ruches & Miel</strong>
-              <small>Miel Biodiversité</small>
+              <small>Vol Abeille · 1 Doigt</small>
               {honeyBest > 0 && <em className="tabular">★ {honeyBest}</em>}
             </span>
           </button>
@@ -213,7 +213,7 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
             </span>
             <span className="home-game-meta">
               <strong>Rail Check</strong>
-              <small>État des Rails</small>
+              <small>Draisine · 3 Voies</small>
               {railBest > 0 && <em className="tabular">★ {railBest}</em>}
             </span>
           </button>
@@ -228,7 +228,7 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
             </span>
             <span className="home-game-meta">
               <strong>Gare SME 2026</strong>
-              <small>ERP · ERT · 65 %</small>
+              <small>Gestion · 9 Cibles</small>
               {smeHighScore > 0 && <em className="tabular">★ {smeHighScore}</em>}
             </span>
           </button>
